@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace plasmacore.visualizer
+
+// This renderer is a read-only view of the factory example, not a new engine.
+// Slots and links are schematic; the world has no spatial component yet.
+pub fn slot(world: plasmacore.factory.World, id: u64) -> str {
+    if id >= plasmacore.factory.entity_count(world) { return "...." }
+    let symbol = if plasmacore.factory.entity_kind(world, id) == "MACHINE" { "M" } else { "R" }
+    let label = if id < 10u64 { "0$id" } else { "$id" }
+    let state = if plasmacore.factory.is_enabled(world, id) { "+" } else { "x" }
+    "${symbol}${label}${state}"
+}
+
+pub fn render(world: plasmacore.factory.World) -> str {
+    let count = plasmacore.factory.entity_count(world)
+    let rows = (count + 3u64) / 4u64
+    if rows < 2u64 { rows = 2u64 }
+    let enabled = 0u64
+    for id in 0..count {
+        if plasmacore.factory.is_enabled(world, id) { enabled += 1u64 }
+    }
+    let result = "\n  +-----------------------------------------+\n"
+    result.push("  |                 FACTORY                 |\n")
+    result.push("  +-----------------------------------------+\n")
+    result.push("        INPUT                OUTPUT\n")
+    result.push("          |                     |\n")
+    for row in 0..rows {
+        let id = row * 4u64
+        let a = slot(world, id)
+        let b = slot(world, id + 1u64)
+        let c = slot(world, id + 2u64)
+        let d = slot(world, id + 3u64)
+        result.push("      [$a]--[$b]--[$c]--[$d]\n")
+        if row + 1u64 < rows {
+            result.push("         |       |       |       |\n")
+        }
+    }
+    result.push("          |                     |\n")
+    result.push("          +------[ STOCK ]------+\n")
+    result.push("  +-----------------------------------------+\n")
+    result.push("  STOCK ${world.resources} | TICK ${world.tick} | ACTIVE $enabled/$count\n")
+    result.push("  M machine  R robot  + enabled  x disabled\n")
+    result.push("  .... empty station   (schematic layout)\n\n")
+    result
+}
+
+test "visual labels follow actual entity state" {
+    let world = plasmacore.factory.genesis()
+    assert slot(world, 0u64) == "M00+"
+    assert slot(world, 3u64) == "...."
+    let spawned = plasmacore.factory.spawn_entity(world, false)
+    assert slot(spawned, 3u64) == "R03+"
+    let disabled = plasmacore.factory.set_enabled(spawned, 0u64, false)
+    assert slot(disabled, 0u64) == "M00x"
+    assert slot(world, 0u64) == "M00+"
+}
+
+test "visual output is deterministic and does not change world" {
+    let world = plasmacore.factory.genesis()
+    let before = world
+    assert render(world) == render(world)
+    assert world == before
+    let changed = plasmacore.factory.spawn_entity(world, false)
+    assert render(changed) != render(world)
+}

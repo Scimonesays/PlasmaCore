@@ -1,13 +1,197 @@
+// SPDX-License-Identifier: MPL-2.0
 namespace plasmacore
 
-pub fn greet() -> str {
-    "hello from plasmacore\n"
+fn show_status(graph: plasmacore.events.Journal<plasmacore.factory.World, plasmacore.factory.Action>) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let world = plasmacore.events.current(graph)
+    std.sys.Stdio.write_out("NODE ${plasmacore.events.active_id(graph)} | TICK ${world.tick} | RESOURCES ${world.resources} | MACHINES ${plasmacore.factory.machine_count(world)} | ROBOTS ${plasmacore.factory.robot_count(world)}\n")?
 }
 
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
-    std.sys.Stdio.write_out(greet())?
+fn show_world(graph: plasmacore.events.Journal<plasmacore.factory.World, plasmacore.factory.Action>, visual: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    show_status(graph)?
+    if visual {
+        std.sys.Stdio.write_out(plasmacore.visualizer.render(plasmacore.events.current(graph)))?
+    }
 }
 
-test "greets" {
-    assert greet() == "hello from plasmacore\n"
+fn show_history(graph: plasmacore.events.Journal<plasmacore.factory.World, plasmacore.factory.Action>) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("NODE  PARENT  TICK  RESOURCES  EVENT\n")?
+    for id in 0..plasmacore.events.count(graph) {
+        let .Some(world) = plasmacore.events.snapshot(graph, id) else { continue }
+        let parent = plasmacore.events.parent_id(graph, id) ?? 0u64
+        let marker = if id == plasmacore.events.active_id(graph) { "*" } else { " " }
+        let event = match plasmacore.events.event_at(graph, id) {
+            .Some(action) => plasmacore.factory.action_name(action),
+            .None => "GENESIS",
+        }
+        std.sys.Stdio.write_out("$marker ${id}     ${parent}      ${world.tick}     ${world.resources}     $event\n")?
+    }
 }
+
+fn show_entities(graph: plasmacore.events.Journal<plasmacore.factory.World, plasmacore.factory.Action>) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let world = plasmacore.events.current(graph)
+    std.sys.Stdio.write_out("ID  KIND     STATE\n")?
+    for id in 0..plasmacore.factory.entity_count(world) {
+        let kind = plasmacore.factory.entity_kind(world, id)
+        let state = if plasmacore.factory.is_enabled(world, id) { "ENABLED" } else { "DISABLED" }
+        std.sys.Stdio.write_out("$id   $kind   $state\n")?
+    }
+}
+
+fn parse_action(command: str) -> Option<plasmacore.factory.Action> {
+    if command == "step" { return .Some(.Produce) }
+    if command == "fault" { return .Some(.Fault) }
+    if command == "spawn machine" { return .Some(.SpawnMachine) }
+    if command == "spawn robot" { return .Some(.SpawnRobot) }
+    let enabling = false
+    let disabling = false
+    let id = std.u64.MAX
+    let count = 0u64
+    for word in command.split(" ") {
+        if !word.is_empty() {
+            if count == 0u64 {
+                enabling = word == "enable"
+                disabling = word == "disable"
+            } else if count == 1u64 {
+                id = std.num.parse_u64(word) ?? std.u64.MAX
+            }
+            count += 1u64
+        }
+    }
+    if count != 2u64 || id == std.u64.MAX { return .None }
+    if enabling { return .Some(.Enable(id)) }
+    if disabling { return .Some(.Disable(id)) }
+    .None
+}
+
+fn show_help() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("step     Advance one tick with production\n")?
+    std.sys.Stdio.write_out("fault    Advance one tick without production\n")?
+    std.sys.Stdio.write_out("entities List machine and robot IDs\n")?
+    std.sys.Stdio.write_out("spawn machine / spawn robot   Create an entity\n")?
+    std.sys.Stdio.write_out("disable <id> / enable <id>    Control an entity\n")?
+    std.sys.Stdio.write_out("rewind   Return to the parent snapshot\n")?
+    std.sys.Stdio.write_out("history  List every saved snapshot\n")?
+    std.sys.Stdio.write_out("<id>     Visit a snapshot by numeric ID\n")?
+    std.sys.Stdio.write_out("status   Show current world\n")?
+    std.sys.Stdio.write_out("view     Toggle the factory visualization\n")?
+    std.sys.Stdio.write_out("verify   Replay the active branch and compare state\n")?
+    std.sys.Stdio.write_out("help     Show these commands\n")?
+    std.sys.Stdio.write_out("quit     Exit PlasmaCore\n")?
+    std.sys.Stdio.write_out("Step from an earlier node to create a new timeline.\n")?
+}
+
+fn run_terminal(mut graph: plasmacore.events.Journal<plasmacore.factory.World, plasmacore.factory.Action>, session: str, shared: bool, mut revision: u64, mut visual: bool, mut pending: str) -> bool needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    if !shared {
+        std.sys.Stdio.eprintln("PlasmaUI sharing unavailable: another terminal owns the snapshot or the directory is not writable.")
+    }
+    std.sys.Stdio.write_out("\nPLASMA TERMINAL / v0.0.2\n")?
+    std.sys.Stdio.write_out("Interactive timeline laboratory\n\n")?
+    show_help()?
+    show_world(graph, visual)?
+    while true {
+        std.sys.Stdio.write_out("\nplasma > ")?
+        let input = if pending.is_empty() {
+            let buffer = std.bytes.Bytes.new()
+            if std.sys.Stdio.read_in(mut buffer)? == 0u64 { return false }
+            buffer.to_str()?
+        } else {
+            let saved = pending.clone()
+            pending = ""
+            saved
+        }
+        let lines = input.split("\n")
+        for index in 0..lines.len() {
+            let line = lines[index]
+            let command = line.trim()
+            if command.is_empty() { continue }
+            let failed = false
+            if command == "quit" { return false }
+            if command == "help" {
+                show_help()?
+            } else if command == "view" {
+                visual = !visual
+                if visual {
+                    show_world(graph, visual)?
+                } else {
+                    std.sys.Stdio.write_out("Factory view disabled.\n")?
+                }
+            } else if command == "status" {
+                show_world(graph, visual)?
+            } else if command == "history" {
+                show_history(graph)?
+            } else if command == "entities" {
+                show_entities(graph)?
+            } else if command == "verify" {
+                let id = plasmacore.events.active_id(graph)
+                if plasmacore.factory.verify_replay(graph, id) {
+                    std.sys.Stdio.write_out("REPLAY VERIFIED | NODE $id\n")?
+                } else {
+                    std.sys.Stdio.write_out("REPLAY MISMATCH | NODE $id\n")?
+                }
+            } else if parse_action(command) is .Some(action) {
+                if plasmacore.factory.dispatch(mut graph, action) {
+                    revision += 1u64
+                    failed = shared && !(plasmacore.projection.publish(graph, session, revision) ?? false)
+                    show_world(graph, visual)?
+                } else {
+                    std.sys.Stdio.write_out("Action rejected: invalid or unchanged entity, or session limit reached.\n")?
+                }
+            } else if command == "rewind" {
+                if plasmacore.events.rewind(mut graph) {
+                    revision += 1u64
+                    failed = shared && !(plasmacore.projection.publish(graph, session, revision) ?? false)
+                    show_world(graph, visual)?
+                } else {
+                    std.sys.Stdio.write_out("Already at the original snapshot.\n")?
+                }
+            } else {
+                let id = std.num.parse_u64(command) ?? std.u64.MAX
+                if plasmacore.events.checkout(mut graph, id) {
+                    revision += 1u64
+                    failed = shared && !(plasmacore.projection.publish(graph, session, revision) ?? false)
+                    show_world(graph, visual)?
+                } else {
+                    std.sys.Stdio.write_out("Unknown command or snapshot. Type help.\n")?
+                }
+            }
+            if failed {
+                for rest in (index + 1u64)..lines.len() {
+                    pending.push(lines[rest])
+                    pending.push("\n")
+                }
+                return true
+            }
+        }
+    }
+    false
+}
+
+// Release the publisher lock before continuing without sharing after an I/O
+// failure. The graph stays in the terminal and remains usable.
+fn run_shared(mut graph: plasmacore.events.Journal<plasmacore.factory.World, plasmacore.factory.Action>, session: str, mut revision: u64, mut visual: bool, mut pending: str, move lock: std.sys.Fs.Lock) -> bool needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    defer lock.release()
+    // Readers probe only this unique session lock, never the writer lock.
+    let .Some(session_lock) = (try { std.sys.Fs.lock_path(plasmacore.projection.session_lock_path(session))? }).ok() else { return true }
+    defer session_lock.release()
+    if !(plasmacore.projection.publish(graph, session, revision) ?? false) { return true }
+    run_terminal(mut graph, session, true, mut revision, mut visual, mut pending)?
+}
+
+pub fn main() fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let session = "${std.os.current_pid()}-${std.perf.now_ns()}"
+        let graph = plasmacore.factory.new_journal()
+        let revision = 0u64
+        let visual = false
+        let pending = ""
+        let .Some(lock) = (std.sys.Fs.try_lock_path(plasmacore.projection.LOCK_PATH) ?? .None) else {
+            let _ = run_terminal(mut graph, session, false, mut revision, mut visual, mut pending)?
+            return
+        }
+        if run_shared(mut graph, session, mut revision, mut visual, mut pending, move lock)? {
+            std.sys.Stdio.eprintln("PlasmaUI snapshot write failed; continuing without sharing.")
+            let _ = run_terminal(mut graph, session, false, mut revision, mut visual, mut pending)?
+        }
+    }
+}
+
