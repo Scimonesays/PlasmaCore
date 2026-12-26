@@ -56,6 +56,12 @@ python3 scripts/integration.py /tmp/plasmacore-test
 
 Screenshots from the native session are available in [live](images/plasmaui-live.png) and [disconnected](images/plasmaui-disconnected.png) views. Native window behavior was checked manually. Other platforms and network filesystems remain unverified.
 
+## Plasma identity initiative
+
+Blood 0.0.24 on Apple Silicon macOS passed `blood check` and all 28 tests in an uncached run. The integration script compared conventional commands with their aliases and confirmed identical published state. Existing branch, replay and write failure checks also passed.
+
+The native viewer was built and observed while issuing `spawn`, `disable`, `pulse`, `vitals` and `verify`. The updated labels and live state appear in the [identity screenshot](images/plasmaui-identity.png). Startup messages report the initialized timeline and factory world.
+
 ## Remaining Genesis gaps at the time of that run
 
 - Cross-platform execution (Linux, Windows, other macOS configurations) not verified.

@@ -1,5 +1,7 @@
 # Vision
 
+Blood is the language. Plasma is the foundation. Pulse gives it life. The [terminology guide](TERMINOLOGY.md) connects this identity to conventional engineering terms.
+
 ## Mission
 
 Build a Blood-first deterministic runtime for intelligent, autonomous and reproducible systems. The long-term aspiration is trustworthy autonomy wherever people live and work, not universal control of everything out of the box. Our mission is to make a system's state, inputs, decisions and outcomes understandable, testable and reproducible so people can explore alternatives and build better behavior.

@@ -2,6 +2,8 @@
 
 **A Blood-first runtime for intelligent, autonomous and reproducible systems.**
 
+**Blood is the language. Plasma is the foundation. Pulse gives it life.**
+
 PlasmaCore is an experimental open-source project building a deterministic runtime for stateful systems. Its purpose is to make decisions observable and reproducible: record inputs, preserve alternate timelines, test possible outcomes and verify what happened. Applications own their domain rules; the core provides reusable state, history and coordination primitives. Genesis implements the first of these primitives, not the full autonomy runtime.
 
 Our first technical showcase is **Plasma Factory**, a game-like simulation of an increasingly autonomous miniature factory. The next independent applications may include **Plasma Station** (orbital habitat simulation) and **Plasma Ocean** (underwater habitat simulation). All are staged experiments, not standalone runtime requirements or real-world control products.
@@ -23,6 +25,7 @@ We do not aim to replace operating systems, LLMs, game engines, robotics stacks 
 - Interactive terminal commands to spawn, enable and disable entities.
 - Optional read-only ASCII factory schematic.
 - Native PlasmaUI window showing the live terminal world and selected branch.
+- Optional `vitals` and `pulse` aliases for `status` and `step`.
 
 The engine does **not** currently simulate physical motion, real conveyors, electricity, AI decision-making, or life support. Durable save/load remains planned.
 
@@ -38,7 +41,7 @@ blood check && blood test && blood run
 
 From the same directory, open another terminal and run `blood run plasmacore.plasmaui.main`. The viewer reconnects when the terminal starts. Closing it leaves the simulation running.
 
-![Live PlasmaUI factory schematic](docs/images/plasmaui-live.png)
+![Live PlasmaUI factory schematic with Pulse and Circulation labels](docs/images/plasmaui-identity.png)
 
 Once the candidate is merged, use the default branch for new clones. See the [getting started guide](docs/GETTING_STARTED.md) for existing clones and troubleshooting.
 
@@ -93,6 +96,7 @@ The application and presentation layers remain independent of the core simulatio
 | Document | Purpose |
 | --- | --- |
 | [Vision](docs/VISION.md) | Why PlasmaCore exists; applications and product direction |
+| [Terminology](docs/TERMINOLOGY.md) | Adopted names, engineering meanings and proposed subsystem names |
 | [Getting started](docs/GETTING_STARTED.md) | Install, run, test, and troubleshoot |
 | [Architecture](docs/ARCHITECTURE.md) | Data model, invariants, module boundaries and future UI |
 | [Factory showcase](docs/FACTORY.md) | Interactive milestone, command reference and demo |

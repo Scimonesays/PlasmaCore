@@ -118,7 +118,7 @@ fn draw(s: Viewer, mut v: ui.View<Msg>) {
                 let muted = ink(mut v, 0x8FAAB7u32, 12.0, ui.FACE_MONO)
                 let bright = ink(mut v, 0xE4F0F4u32, 20.0, ui.FACE_SEMIBOLD)
                 v.col("stock", ui.Box.hug()) { mut v => v.text("label", "RESOURCES", muted); v.text("value", "${snapshot.resources}", bright) }
-                v.col("tick", ui.Box.hug()) { mut v => v.text("label", "TICK", muted); v.text("value", "${snapshot.tick}", bright) }
+                v.col("tick", ui.Box.hug()) { mut v => v.text("label", "PULSE / TICK", muted); v.text("value", "${snapshot.tick}", bright) }
                 v.col("node", ui.Box.hug()) { mut v => v.text("label", "TIMELINE NODE", muted); v.text("value", "${snapshot.node}", bright) }
                 v.col("revision", ui.Box.hug()) { mut v => v.text("label", "REVISION", muted); v.text("value", "${snapshot.revision}", bright) }
             }
@@ -138,7 +138,7 @@ fn draw(s: Viewer, mut v: ui.View<Msg>) {
                 }
             }
             let caption = ink(mut v, 0x69D7E7u32, 13.0, ui.FACE_MONO)
-            v.text("journal-label", "02   /   SELECTED BRANCH EVENTS", caption)
+            v.text("journal-label", "02   /   CIRCULATION · BRANCH EVENTS", caption)
             let log = ink(mut v, 0xBBD0DAu32, 13.0, ui.FACE_MONO)
             let journal = panel(mut v, 0x192D38u32, 0x35505Du32)
             v.col("journal", ui.Box.col(5.0).with_style(journal).with_pad_all(12.0)) { mut v =>

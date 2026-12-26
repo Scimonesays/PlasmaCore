@@ -1,5 +1,7 @@
 # Plasma Factory
 
+The [terminology guide](TERMINOLOGY.md) explains the optional `vitals` and `pulse` command aliases. Factory rules and conventional command names remain unchanged.
+
 The first showcase is a simulation laboratory with a game-like presentation. The long-term objective is an autonomous miniature factory in which robots transport resources, machines produce components, energy is managed and equipment failures are handled under programmable rules.
 
 Today the factory is a small deterministic model, not a spatial simulation. Machines and robots are individually addressable, enabled machine production adds 10 resources per tick, enabled robot production adds 5, and a fault skips production for a tick. Initial state: 100 resources, three enabled machines, zero robots.
