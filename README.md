@@ -1,10 +1,16 @@
 # PlasmaCore
 
-**A Blood-first foundation for building, simulating and coordinating dependable autonomous systems.**
+**A Blood-first runtime for intelligent, autonomous and reproducible systems.**
 
-PlasmaCore is an experimental open-source project that explores a common foundation for deterministic simulations, software, games, AI agents, robotics and automation. It makes state transitions reproducible, preserves alternate timelines and allows recorded decisions to be replayed.
+PlasmaCore is an experimental open-source project building a deterministic runtime for stateful systems. Its purpose is to make decisions observable and reproducible: record inputs, preserve alternate timelines, test possible outcomes and verify what happened. Applications own their domain rules; the core provides reusable state, history and coordination primitives. Genesis implements the first of these primitives, not the full autonomy runtime.
 
-Our first showcase is **Plasma Factory**: an interactive miniature factory that will gradually become autonomous. The long-term vision also includes simulated space stations, underwater habitats and other complex infrastructure.
+Our first technical showcase is **Plasma Factory**, a game-like simulation of an increasingly autonomous miniature factory. The next independent applications may include **Plasma Station** (orbital habitat simulation) and **Plasma Ocean** (underwater habitat simulation). All are staged experiments, not standalone runtime requirements or real-world control products.
+
+## Design direction
+
+PlasmaCore aims to let a system **observe** its state, **simulate** alternatives, **decide** under defined rules, **act** through explicit authorized interfaces, **verify** outcomes, and **remember** its history. The initial focus is reproducible state transitions and branching replay. Planning, behavior scheduling, integrations and persistent memory remain future work.
+
+We do not aim to replace operating systems, LLMs, game engines, robotics stacks or cloud platforms. PlasmaCore should interoperate with them where useful. The factory proves the core; the core must not depend on the factory.
 
 > **Status:** Genesis v0.0.1 release candidate. Blood 0.0.24; 23 automated tests passed on Apple Silicon macOS. This is early experimental software, not a production-ready autonomy platform or safety-critical controller.
 
@@ -56,7 +62,7 @@ flowchart TD
     Terminal["Plasma Terminal (current)"]
     UI["PlasmaUI (planned)"]
     Factory["Factory example / domain rules"]
-    Runtime["Reusable PlasmaCore"]
+    Runtime["Reusable deterministic core"]
     Blood["Blood language"]
     Terminal --> Factory
     UI -. planned interface .-> Factory
