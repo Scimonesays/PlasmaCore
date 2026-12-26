@@ -1,13 +1,75 @@
+// SPDX-License-Identifier: MPL-2.0
 namespace plasmacore
 
-pub fn greet() -> str {
-    "hello from plasmacore\n"
+@derive(Copy, std.Eq)
+pub struct World {
+    tick: u64,
+    resources: u64,
+    machines: u64,
+}
+
+pub fn genesis() -> World {
+    World { tick: 0u64, resources: 100u64, machines: 3u64 }
+}
+
+// Pure state transition: no wall clock, I/O, or randomness.
+// The factory is just the first example of a world.
+pub fn advance(world: World, production_enabled: bool) -> World {
+    let produced = if production_enabled { world.machines * 10u64 } else { 0u64 }
+    World {
+        tick: world.tick + 1u64,
+        resources: world.resources + produced,
+        machines: world.machines,
+    }
 }
 
 pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
-    std.sys.Stdio.write_out(greet())?
+    let origin = genesis()
+    let snapshot = advance(origin, true)
+    let alpha = advance(snapshot, true)
+    let beta = advance(snapshot, false)
+    std.sys.Stdio.write_out("\nPLASMACORE / GENESIS v0.0.1\n")?
+    std.sys.Stdio.write_out("================================\n")?
+    std.sys.Stdio.write_out("Machines: ${origin.machines}\n")?
+    std.sys.Stdio.write_out("Initial resources: ${origin.resources}\n")?
+    std.sys.Stdio.write_out("\nSnapshot at tick ${snapshot.tick}\n")?
+    std.sys.Stdio.write_out("Timeline ALPHA: ${alpha.resources} resources\n")?
+    std.sys.Stdio.write_out("Timeline BETA:  ${beta.resources} resources\n")?
+    std.sys.Stdio.write_out("Difference: ${alpha.resources - beta.resources}\n")?
 }
 
-test "greets" {
-    assert greet() == "hello from plasmacore\n"
+test "genesis state" {
+    let world = genesis()
+    assert world.tick == 0u64
+    assert world.resources == 100u64
+    assert world.machines == 3u64
+}
+
+test "simulation advances" {
+    let world = advance(genesis(), true)
+    assert world.tick == 1u64
+    assert world.resources == 130u64
+}
+
+test "deterministic execution" {
+    let first = advance(advance(genesis(), true), false)
+    let second = advance(advance(genesis(), true), false)
+    assert first == second
+}
+
+test "independent timelines" {
+    let snapshot = advance(genesis(), true)
+    let alpha = advance(snapshot, true)
+    let beta = advance(snapshot, false)
+    assert alpha.resources == 160u64
+    assert beta.resources == 130u64
+    assert snapshot.resources == 130u64
+    assert alpha.tick == beta.tick
+}
+
+test "paused production preserves inventory" {
+    let world = advance(genesis(), false)
+    assert world.resources == 100u64
+    assert world.machines == 3u64
+    assert world.tick == 1u64
 }
