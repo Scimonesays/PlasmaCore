@@ -6,20 +6,30 @@ Versions are proposed milestones, not scheduled delivery dates or promises of fe
 | --- | --- | --- |
 | 0.0.1 | Genesis | Generic timeline, events, entity tags, terminal and optional schematic. Candidate: 23 tests passed on macOS; merge and recheck before tagging. |
 | 0.0.2 | PlasmaUI | Separate graphical factory viewer synchronized with terminal commands via one authoritative session. Native UI preferred; local web adapter if justified. |
-| 0.0.3 | Matter | Real positions and deterministic motion; entities cannot visually move independently of state. |
-| 0.0.4 | Industry | Resource transport, manufacturing and simulated energy constraints; accounting invariants and deterministic fault injection. |
-| 0.0.5 | Mind | Programmable behavior, task scheduling and autonomous decisions with bounded actions; recorded external inputs if used. |
-| 0.0.6 | Continuity | Versioned, durable branching history with validation, atomic save/load and replay after restart. |
+| 0.0.3 | Continuity | Versioned, durable branching history with validation, atomic save/load and replay after restart. |
+| 0.0.4 | Matter | Real positions and deterministic motion; entities cannot visually move independently of state. |
+| 0.0.5 | Industry | Resource transport, manufacturing and simulated energy constraints; accounting invariants and deterministic fault injection. |
+| 0.0.6 | Mind | Programmable behavior, task scheduling and autonomous decisions with bounded actions; recorded external inputs if used. |
 | 0.1.0 | Factory showcase | Reproducible autonomous simulated factory demo with measured objectives, failures and competing strategies. |
 
-Persistence design/testing may be pulled forward when needed by the graphical viewer or reliable experiments. Keep the exact version order flexible; do not defer basic reliability or safety boundaries to hit a version number.
+Persistence is now prioritized immediately after the separate graphical viewer, before expanding simulated physics and autonomy. Keep the exact version order flexible; do not defer basic reliability or safety boundaries to hit a version number.
+
+## Milestone discipline
+
+- Genesis: consolidate the verified candidate before adding new engine features.
+- PlasmaUI: one authoritative runtime; a read-only viewer is a sufficient first slice. Show spawn, disable, step, rewind and branch selection from terminal commands. Avoid a second simulation inside the UI.
+- Continuity: save and reopen the same graph, selected node and event paths, validate replay and reject corrupt or incompatible inputs without replacing a valid session.
+- Factory: focus on one bounded scenario and one measurable comparison of strategies before expanding to a general simulation platform.
+- SDK: document a small stable API after the factory and prove a second independent domain without changing the timeline or event infrastructure to fit it.
+
+Apply a feature filter: does the change make the runtime more reusable, reliable, or capable of demonstrating bounded autonomy? If it simply adds breadth, defer it.
 
 ## Work after the first showcase
 
 - Stabilize SDK boundaries and demonstrate a second independent domain.
 - Improve entity/component allocation, event schemas, scheduling and performance with measured benchmarks.
 - Explore Plasma Mind adapters and Plasma Guard constraint interfaces.
-- Build simulated habitat scenarios: energy, water and maintenance; then ocean and orbital settings, only as model fidelity permits.
+- Choose one independent simulated habitat domain—Plasma Station or Plasma Ocean—to prove reuse. Explore energy, water, communication and maintenance constraints only as model fidelity permits. Defer the other until the second-domain evidence is convincing.
 - Evaluate real-world robotics integration only after separate safety, reliability and security review.
 
 ## Release gates
