@@ -63,8 +63,15 @@ fn parse_action(command: str) -> Option<plasmacore.factory.Action> {
     .None
 }
 
+/// Optional aliases share the conventional command's validation and dispatch.
+fn canonical_command(command: str) -> str {
+    if command == "vitals" { return "status" }
+    if command == "pulse" { return "step" }
+    command.clone()
+}
+
 fn show_help() needs { std.sys.Stdio } fails { std.sys.IoError } {
-    std.sys.Stdio.write_out("step     Advance one tick with production\n")?
+    std.sys.Stdio.write_out("step     Advance one tick with production (alias: pulse)\n")?
     std.sys.Stdio.write_out("fault    Advance one tick without production\n")?
     std.sys.Stdio.write_out("entities List machine and robot IDs\n")?
     std.sys.Stdio.write_out("spawn machine / spawn robot   Create an entity\n")?
@@ -72,7 +79,7 @@ fn show_help() needs { std.sys.Stdio } fails { std.sys.IoError } {
     std.sys.Stdio.write_out("rewind   Return to the parent snapshot\n")?
     std.sys.Stdio.write_out("history  List every saved snapshot\n")?
     std.sys.Stdio.write_out("<id>     Visit a snapshot by numeric ID\n")?
-    std.sys.Stdio.write_out("status   Show current world\n")?
+    std.sys.Stdio.write_out("status   Show current world (alias: vitals)\n")?
     std.sys.Stdio.write_out("view     Toggle the factory visualization\n")?
     std.sys.Stdio.write_out("verify   Replay the active branch and compare state\n")?
     std.sys.Stdio.write_out("help     Show these commands\n")?
@@ -84,9 +91,6 @@ fn run_terminal(mut graph: plasmacore.events.Journal<plasmacore.factory.World, p
     if !shared {
         std.sys.Stdio.eprintln("PlasmaUI sharing unavailable: another terminal owns the snapshot or the directory is not writable.")
     }
-    std.sys.Stdio.write_out("\nPLASMA TERMINAL / v0.0.2\n")?
-    std.sys.Stdio.write_out("Interactive timeline laboratory\n\n")?
-    show_help()?
     show_world(graph, visual)?
     while true {
         std.sys.Stdio.write_out("\nplasma > ")?
@@ -102,7 +106,7 @@ fn run_terminal(mut graph: plasmacore.events.Journal<plasmacore.factory.World, p
         let lines = input.split("\n")
         for index in 0..lines.len() {
             let line = lines[index]
-            let command = line.trim()
+            let command = canonical_command(line.trim())
             if command.is_empty() { continue }
             let failed = false
             if command == "quit" { return false }
@@ -181,6 +185,11 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
     provide { std.sys.Host } {
         let session = "${std.os.current_pid()}-${std.perf.now_ns()}"
         let graph = plasmacore.factory.new_journal()
+        std.sys.Stdio.write_out("\nPLASMACORE / PLASMA TERMINAL v0.0.2\n")?
+        std.sys.Stdio.write_out("[OK] Timeline and event journal initialized.\n")?
+        std.sys.Stdio.write_out("[OK] Factory world initialized.\n")?
+        std.sys.Stdio.write_out("System online.\n\n")?
+        show_help()?
         let revision = 0u64
         let visual = false
         let pending = ""
@@ -193,5 +202,25 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
             let _ = run_terminal(mut graph, session, false, mut revision, mut visual, mut pending)?
         }
     }
+}
+
+test "identity aliases use the same commands and replay" {
+    assert canonical_command("status") == "status"
+    assert canonical_command("vitals") == "status"
+    assert canonical_command("pulse") == canonical_command("step")
+    assert canonical_command("pulse extra") == "pulse extra"
+    let standard = plasmacore.factory.new_journal()
+    let themed = plasmacore.factory.new_journal()
+    let .Some(a) = parse_action(canonical_command("step")) else { assert false
+        return }
+    let .Some(b) = parse_action(canonical_command("pulse")) else { assert false
+        return }
+    assert a == b
+    assert plasmacore.factory.dispatch(mut standard, a)
+    assert plasmacore.factory.dispatch(mut themed, b)
+    assert plasmacore.events.current(standard) == plasmacore.events.current(themed)
+    assert plasmacore.events.event_at(standard, 1u64) == plasmacore.events.event_at(themed, 1u64)
+    assert plasmacore.factory.verify_replay(standard, 1u64)
+    assert plasmacore.factory.verify_replay(themed, 1u64)
 }
 

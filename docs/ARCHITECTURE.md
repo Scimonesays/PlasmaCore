@@ -1,5 +1,7 @@
 # Architecture
 
+The [terminology guide](TERMINOLOGY.md) maps biological names to engineering responsibilities. Existing module boundaries and APIs retain their conventional names.
+
 ## Target runtime contract
 
 PlasmaCore aims to provide reusable state, time, events, behavior, rules and storage primitives. The central contract is **observe → simulate → decide → act → verify → remember**. These are conceptual capabilities, not a required pipeline for every operation. Domain-specific policy and behavior produce explicit commands; the authoritative runtime validates and applies them, records inputs and exposes outcomes. Runtime primitives must not depend on the demo, GUI, device hardware or a particular AI model.

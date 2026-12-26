@@ -1,5 +1,7 @@
 # Contributing to PlasmaCore
 
+Use the [terminology guide](docs/TERMINOLOGY.md) when naming new subsystems. Keep public APIs and diagnostics clear to developers unfamiliar with the biological theme.
+
 PlasmaCore is an early experimental, Blood-first project. Contributions that improve correctness, reproducibility, usability, accessibility and documentation are welcome for review. The project is not yet an established SDK with a stable public API.
 
 ## Workflow

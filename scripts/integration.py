@@ -74,6 +74,20 @@ def main():
             if process.poll() is None:
                 process.kill()
                 process.wait()
+    # Conventional commands and their aliases publish identical worlds.
+    with tempfile.TemporaryDirectory(prefix="plasmacore-alias-") as directory:
+        snapshot = pathlib.Path(directory) / ".plasma-ui.json"
+        states = []
+        for commands in ("step\nstatus\nquit\n", "pulse\nvitals\nquit\n"):
+            result = subprocess.run([str(binary)], cwd=directory, input=commands,
+                                    capture_output=True, text=True, timeout=15)
+            assert result.returncode == 0, result.stderr
+            assert result.stdout.count("NODE 1 | TICK 1 | RESOURCES 130") == 2
+            state = json.loads(snapshot.read_text())
+            state.pop("session")
+            states.append(state)
+        assert states[0] == states[1] and states[0]["revision"] == 1
+
     # A failed publication must release the session and preserve the world.
     with tempfile.TemporaryDirectory(prefix="plasmacore-failure-") as directory:
         snapshot = pathlib.Path(directory) / ".plasma-ui.json"

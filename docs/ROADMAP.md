@@ -1,5 +1,7 @@
 # Roadmap
 
+The [terminology guide](TERMINOLOGY.md) distinguishes adopted names from proposed subsystem names. Naming proposals do not change milestone scope.
+
 Versions are proposed milestones, not scheduled delivery dates or promises of feature availability. Every milestone must remain small enough to validate on the actual Blood toolchain.
 
 | Target | Name | Evidence / acceptance |
