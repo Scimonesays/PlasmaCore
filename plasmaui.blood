@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace plasmacore.plasmaui
+
+@derive(Copy)
+enum Msg { Poll }
+
+struct Viewer {
+    snapshot: Option<plasmacore.projection.Snapshot>,
+    connection: str,
+}
+
+fn read_snapshot() -> plasmacore.projection.Snapshot needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let bytes = std.sys.Fs.read_regular_bounded(plasmacore.projection.SNAPSHOT_PATH, 65536u64)?
+    std.json.decode<plasmacore.projection.Snapshot>(bytes.to_str()?)?
+}
+
+fn publisher_present() -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    let probe = std.sys.Fs.try_lock_path(plasmacore.projection.LOCK_PATH)?
+    match move probe {
+        .Some(lock) => { std.sys.Fs.Lock.release(move lock); false }
+        .None => true,
+    }
+}
+
+fn refresh(mut s: Viewer) needs { std.sys.Fs } {
+    // The writer holds this lock for its entire session. Acquiring it means
+    // there is no active publisher, even if a snapshot remains on disk.
+    if !(publisher_present() ?? false) {
+        s.connection = "DISCONNECTED"
+        return
+    }
+    let .Some(next) = (try read_snapshot()).ok() else {
+        s.connection = "SNAPSHOT UNAVAILABLE"
+        return
+    }
+    if !plasmacore.projection.valid(next) {
+        s.connection = "INVALID SNAPSHOT"
+        return
+    }
+    if s.snapshot is .Some(old) {
+        if !plasmacore.projection.accepts(old, next) {
+            s.connection = "OUT OF ORDER"
+            return
+        }
+    }
+    s.snapshot = .Some(move next)
+    s.connection = "LIVE"
+}
+
+fn color(rgb: u32) -> ui.Color { ui.Color.from_rgb(rgb, 1.0) }
+
+fn ink(mut v: ui.View<Msg>, rgb: u32, size: f32, face: u8) -> ui.StyleId {
+    v.style(ui.Style { color: .Some(color(rgb)), font: ui.Font.sized(size, face) })
+}
+
+fn panel(mut v: ui.View<Msg>, bg: u32, border: u32) -> ui.StyleId {
+    v.style(ui.Style { bg: .Some(color(bg)), border: .Some(color(border)), border_w: 1.0, radius: 10.0 })
+}
+
+fn quad(mut c: ui.canvas.Ctx, x: f32, y: f32, w: f32, h: f32, rgb: u32) {
+    let a = ui.canvas.Pt.new(x, y)
+    let b = ui.canvas.Pt.new(x + w, y)
+    let d = ui.canvas.Pt.new(x, y + h)
+    let e = ui.canvas.Pt.new(x + w, y + h)
+    let col = color(rgb)
+    c.tri_solid(a, b, d, col, 0u32)
+    c.tri_solid(b, e, d, col, 0u32)
+}
+
+fn icon(mut c: ui.canvas.Ctx, machine: bool, enabled: bool) {
+    let signal = if enabled { 0x55D9A0u32 } else { 0xFF626Au32 }
+    quad(mut c, 4.0, 42.0, 120.0, 3.0, 0x263D49u32)
+    if machine {
+        quad(mut c, 24.0, 12.0, 80.0, 29.0, 0x385666u32)
+        quad(mut c, 29.0, 7.0, 70.0, 7.0, 0x638394u32)
+        quad(mut c, 32.0, 19.0, 42.0, 15.0, 0x172933u32)
+        for i in 0..4u64 { quad(mut c, 36.0 + i.to_f32() * 9.0, 22.0, 4.0, 9.0, 0x497385u32) }
+        quad(mut c, 83.0, 20.0, 12.0, 7.0, signal)
+        quad(mut c, 20.0, 37.0, 88.0, 5.0, 0x263E4Bu32)
+    } else {
+        quad(mut c, 38.0, 34.0, 52.0, 8.0, 0x385666u32)
+        quad(mut c, 46.0, 27.0, 36.0, 8.0, 0x638394u32)
+        quad(mut c, 55.0, 13.0, 11.0, 17.0, 0x497385u32)
+        quad(mut c, 55.0, 9.0, 30.0, 9.0, 0x638394u32)
+        quad(mut c, 78.0, 14.0, 9.0, 9.0, signal)
+        quad(mut c, 86.0, 21.0, 6.0, 8.0, 0x385666u32)
+    }
+}
+
+fn entity_card(mut v: ui.View<Msg>, e: plasmacore.projection.Entity) {
+    let key = "entity-${e.id}"
+    let card = panel(mut v, 0x172832u32, 0x304956u32)
+    v.col(key, ui.Box.fixed(160.0, 112.0).with_pad_all(10.0).with_style(card).with_gap(3.0)) { mut v =>
+        let title = ink(mut v, 0xDCEAF0u32, 13.0, ui.FACE_SEMIBOLD)
+        v.text("name", "${e.kind} / ${e.id}", title)
+        let machine = e.kind == "MACHINE"
+        let enabled = e.enabled
+        v.canvas_static("diagram", ui.Size { w: 128.0, h: 46.0 }) { mut c => icon(mut c, machine, enabled) }
+        let state = if enabled { "●  ENABLED" } else { "●  DISABLED" }
+        let state_ink = ink(mut v, if enabled { 0x55D9A0u32 } else { 0xFF626Au32 }, 11.0, ui.FACE_MONO)
+        v.text("state", state, state_ink)
+    }
+}
+
+fn draw(s: Viewer, mut v: ui.View<Msg>) {
+    let bg = panel(mut v, 0x101B23u32, 0x101B23u32)
+    v.scroll("root", ui.Box.fill().with_style(bg).with_pad_all(22.0)) { mut v =>
+      v.col("content", ui.Box.col(10.0)) { mut v =>
+        v.spacer("title-clearance", .Fill, .Fixed { pt: 18.0 })
+        let accent = ink(mut v, 0x69D7E7u32, 12.0, ui.FACE_MONO)
+        v.text("brand", "PLASMACORE   /   OBSERVATORY     ·     0.0.2", accent)
+        let heading = ink(mut v, 0xE4F0F4u32, 28.0, ui.FACE_BOLD)
+        v.text("title", "Factory schematic", heading)
+        let status = ink(mut v, if s.connection == "LIVE" { 0x55D9A0u32 } else { 0xFFB76Bu32 }, 13.0, ui.FACE_MONO)
+        v.text("connection", "●  ${s.connection}", status)
+        if s.snapshot is .Some(snapshot) {
+            let stats = panel(mut v, 0x192D38u32, 0x35505Du32)
+            v.row("stats", ui.Box.row(28.0).with_style(stats).with_pad_all(14.0)) { mut v =>
+                let muted = ink(mut v, 0x8FAAB7u32, 12.0, ui.FACE_MONO)
+                let bright = ink(mut v, 0xE4F0F4u32, 20.0, ui.FACE_SEMIBOLD)
+                v.col("stock", ui.Box.hug()) { mut v => v.text("label", "RESOURCES", muted); v.text("value", "${snapshot.resources}", bright) }
+                v.col("tick", ui.Box.hug()) { mut v => v.text("label", "TICK", muted); v.text("value", "${snapshot.tick}", bright) }
+                v.col("node", ui.Box.hug()) { mut v => v.text("label", "TIMELINE NODE", muted); v.text("value", "${snapshot.node}", bright) }
+                v.col("revision", ui.Box.hug()) { mut v => v.text("label", "REVISION", muted); v.text("value", "${snapshot.revision}", bright) }
+            }
+            let caption = ink(mut v, 0x69D7E7u32, 13.0, ui.FACE_MONO)
+            v.text("floor-label", "01   /   ENTITY FLOOR", caption)
+            let sub = ink(mut v, 0x8FAAB7u32, 12.0, ui.FACE_MONO)
+            v.text("floor-note", "Schematic positions · IDs are local to the selected timeline", sub)
+            let rows = (snapshot.entities.len() + 3u64) / 4u64
+            v.col("floor", ui.Box.col(8.0)) { mut v =>
+                for row in 0..rows {
+                    v.row("row-$row", ui.Box.row(8.0)) { mut v =>
+                        for col in 0..4u64 {
+                            let id = row * 4u64 + col
+                            if id < snapshot.entities.len() { entity_card(mut v, snapshot.entities[id]) }
+                        }
+                    }
+                }
+            }
+            let caption = ink(mut v, 0x69D7E7u32, 13.0, ui.FACE_MONO)
+            v.text("journal-label", "02   /   SELECTED BRANCH EVENTS", caption)
+            let log = ink(mut v, 0xBBD0DAu32, 13.0, ui.FACE_MONO)
+            let journal = panel(mut v, 0x192D38u32, 0x35505Du32)
+            v.col("journal", ui.Box.col(5.0).with_style(journal).with_pad_all(12.0)) { mut v =>
+                if snapshot.events.is_empty() { v.text("empty", "Genesis · no recorded actions", log) }
+                for event in snapshot.events {
+                    v.text("event-${event.node}", "#${event.node}    ${event.action}", log)
+                }
+            }
+        } else {
+            let hint = ink(mut v, 0xBBD0DAu32, 15.0, ui.FACE_REGULAR)
+            v.text("hint", "Start Plasma Terminal in this directory to connect.", hint)
+        }
+      }
+    }
+}
+
+fn shell(_s: Viewer, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
+    sh.window(ui.app.MAIN, "PlasmaUI / Factory Observatory", 760.0, 680.0)
+    sh.every("snapshot", std.time.millis(400), .Poll)
+}
+
+fn draw_window(_id: ui.app.Main, s: Viewer, mut v: ui.View<Msg>) { draw(s, mut v) }
+
+fn on(mut _s: Viewer, move _msg: Msg, mut _cmds: ui.Cmds<Msg>) {}
+
+pub fn main() -> u8 {
+    let state = Viewer { snapshot: .None, connection: "WAITING" }
+    provide { std.sys.Host, ui.WindowHost } {
+        let runner = ui.app.Runner.open<ui.app.Main, Msg>()
+        defer runner.close()
+        refresh(mut state)
+        while runner.next(mut state, shell, draw_window, on) {
+            refresh(mut state)
+            runner.invalidate_all()
+        }
+        0u8
+    }
+}

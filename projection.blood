@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace plasmacore.projection
+
+pub const SNAPSHOT_PATH: str = ".plasma-ui.json"
+pub const LOCK_PATH: str = ".plasma-ui.lock"
+pub const SCHEMA: u64 = 1u64
+
+@derive(std.Json)
+pub struct Entity {
+    pub id: u64,
+    pub kind: str,
+    pub enabled: bool,
+}
+
+@derive(std.Json)
+pub struct Event {
+    pub node: u64,
+    pub action: str,
+}
+
+/// A disposable presentation projection, never a timeline persistence format.
+@derive(std.Json)
+pub struct Snapshot {
+    pub schema: u64,
+    pub session: str,
+    pub revision: u64,
+    pub node: u64,
+    pub tick: u64,
+    pub resources: u64,
+    pub entities: Vec<Entity>,
+    pub events: Vec<Event>,
+}
+
+pub fn project(journal: plasmacore.events.Journal<plasmacore.factory.World, plasmacore.factory.Action>, session: str, revision: u64) -> Snapshot {
+    let world = plasmacore.events.current(journal)
+    let entities: Vec<Entity> = []
+    for id in 0..plasmacore.factory.entity_count(world) {
+        entities.push(Entity { id: id, kind: plasmacore.factory.entity_kind(world, id), enabled: plasmacore.factory.is_enabled(world, id) })
+    }
+    let events: Vec<Event> = []
+    let cursor = plasmacore.events.active_id(journal)
+    while cursor != 0u64 && events.len() < 8u64 {
+        let .Some(action) = plasmacore.events.event_at(journal, cursor) else { break }
+        events.push(Event { node: cursor, action: plasmacore.factory.action_name(action) })
+        let .Some(parent) = plasmacore.events.parent_id(journal, cursor) else { break }
+        cursor = parent
+    }
+    Snapshot { schema: SCHEMA, session: session.clone(), revision: revision, node: plasmacore.events.active_id(journal), tick: world.tick, resources: world.resources, entities: entities, events: events }
+}
+
+/// Reject unknown schemas and values the viewer cannot safely render.
+pub fn valid(s: Snapshot) -> bool {
+    if s.schema != SCHEMA || s.session.is_empty() || s.session.len() > 128u64 || s.entities.len() > 64u64 || s.events.len() > 8u64 { return false }
+    for id in 0..s.entities.len() {
+        let entity = s.entities[id]
+        if entity.id != id || (entity.kind != "MACHINE" && entity.kind != "ROBOT") { return false }
+    }
+    let previous = s.node
+    for event in s.events {
+        if event.node == 0u64 || event.node > previous || event.action.len() > 64u64 { return false }
+        previous = event.node - 1u64
+    }
+    true
+}
+
+/// Revisions order publications within a session, including rewinds.
+pub fn accepts(previous: Snapshot, next: Snapshot) -> bool {
+    previous.session != next.session || next.revision >= previous.revision
+}
+
+pub fn publish(journal: plasmacore.events.Journal<plasmacore.factory.World, plasmacore.factory.Action>, session: str, revision: u64) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    let snapshot = project(journal, session, revision)
+    let json = std.json.encode(snapshot)
+    std.sys.Fs.write_atomic(SNAPSHOT_PATH, std.bytes.of_str(json))?
+    true
+}
+
+test "projection follows branch ancestry and independent revision" {
+    let journal = plasmacore.factory.new_journal()
+    let a = plasmacore.factory.dispatch(mut journal, .SpawnRobot)
+    let b = plasmacore.factory.dispatch(mut journal, .Disable(0u64))
+    let c = plasmacore.events.rewind(mut journal)
+    let d = plasmacore.factory.dispatch(mut journal, .Fault)
+    assert a && b && c && d
+    let s = project(journal, "session", 4u64)
+    assert valid(s)
+    assert s.node == 3u64 && s.revision == 4u64 && s.tick == 1u64
+    assert s.entities.len() == 4u64 && s.entities[3u64].kind == "ROBOT"
+    assert s.entities[0u64].enabled
+    assert s.events.len() == 2u64 && s.events[1u64].node == 1u64
+}
+
+test "snapshot round trip and rejects incompatible or malformed data" {
+    let s = project(plasmacore.factory.new_journal(), "session", 0u64)
+    let decoded = std.json.decode<Snapshot>(std.json.encode(s)) ?? s
+    assert valid(decoded)
+    assert (try std.json.decode<Snapshot>("{broken")).is_err()
+    decoded.schema = 2u64
+    assert !valid(decoded)
+    decoded.schema = SCHEMA
+    decoded.entities[0u64].kind = "UNKNOWN"
+    assert !valid(decoded)
+}
+
+test "publication ordering is independent of simulation tick" {
+    let journal = plasmacore.factory.new_journal()
+    let stepped = plasmacore.factory.dispatch(mut journal, .Produce)
+    assert stepped
+    let before = project(journal, "one", 1u64)
+    let rewound = plasmacore.events.rewind(mut journal)
+    assert rewound
+    let after = project(journal, "one", 2u64)
+    assert after.tick < before.tick && accepts(before, after)
+    assert !accepts(after, before)
+    let other = project(journal, "two", 0u64)
+    assert accepts(after, other)
+}

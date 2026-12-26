@@ -7,3 +7,7 @@
 *.o
 *.obj
 /plasmacore
+/.plasma-ui.json
+/.plasma-ui.lock
+/..plasma-ui.lock.lock
+/plasmaui
