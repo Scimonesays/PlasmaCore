@@ -1,58 +1,108 @@
 # PlasmaCore
 
-An experimental Blood-first foundation for deterministic simulation, reproducible state transitions, and alternate timelines.
+**A Blood-first runtime for intelligent, autonomous and reproducible systems.**
 
-## PlasmaUI v0.0.2
+PlasmaCore is an experimental open-source project building a deterministic runtime for stateful systems. Its purpose is to make decisions observable and reproducible: record inputs, preserve alternate timelines, test possible outcomes and verify what happened. Applications own their domain rules; the core provides reusable state, history and coordination primitives. Genesis implements the first of these primitives, not the full autonomy runtime.
 
-Plasma Terminal owns the live factory world. PlasmaUI is a separate native desktop viewer of its read-only projection. The factory demonstrates the core timeline and replay APIs.
+Our first technical showcase is **Plasma Factory**, a game-like simulation of an increasingly autonomous miniature factory. The next independent applications may include **Plasma Station** (orbital habitat simulation) and **Plasma Ocean** (underwater habitat simulation). All are staged experiments, not standalone runtime requirements or real-world control products.
 
-![Live factory schematic](docs/images/plasmaui-live.png)
+## Design direction
 
-### Getting started
+PlasmaCore aims to let a system **observe** its state, **simulate** alternatives, **decide** under defined rules, **act** through explicit authorized interfaces, **verify** outcomes, and **remember** its history. The initial focus is reproducible state transitions and branching replay. Planning, behavior scheduling, integrations and persistent memory remain future work.
 
-Install Blood 0.0.24. From the repository root, open two terminals and run:
+We do not aim to replace operating systems, LLMs, game engines, robotics stacks or cloud platforms. PlasmaCore should interoperate with them where useful. The factory proves the core; the core must not depend on the factory.
 
-```sh
-blood run
-```
+> **Status:** PlasmaUI v0.0.2 candidate. Blood 0.0.24; 27 automated tests passed on Apple Silicon macOS. This is early experimental software, not a production-ready autonomy platform or safety-critical controller.
 
-```sh
-blood run plasmacore.plasmaui.main
-```
+## What works today
 
-Both processes must use the same working directory. The viewer reconnects automatically when a terminal starts. Closing either window does not advance or change the world. Only one terminal can publish in a directory; additional terminals run independently without sharing.
+- Generic, append-only timeline history with snapshots, rewind and branching.
+- Typed event journal and branch-specific command history.
+- Deterministic factory replay and verification against saved state.
+- Branch-local entity IDs with reusable tag component sets.
+- Interactive terminal commands to spawn, enable and disable entities.
+- Optional read-only ASCII factory schematic.
+- Native PlasmaUI window showing the live terminal world and selected branch.
 
-For compiled executables:
+The engine does **not** currently simulate physical motion, real conveyors, electricity, AI decision-making, or life support. Durable save/load remains planned.
 
-```sh
-blood build plasmacore.main -o ./plasmacore
-blood build plasmacore.plasmaui.main -o ./plasmaui
-./plasmacore
-# In another terminal, from the same directory:
-./plasmaui
-```
+## Quick start
 
-### Terminal commands
-
-- `spawn machine` / `spawn robot`: create an entity.
-- `disable <id>` / `enable <id>`: change an entity's production state.
-- `step`: advance one tick with production. `fault`: advance one tick without production.
-- `rewind`: visit the parent. `history`: list snapshots. Enter a numeric ID to visit that snapshot.
-- `status`, `entities`, `verify`, `view`, `help`, `quit`: inspect, replay, toggle the optional ASCII view, or exit.
-
-Try `spawn machine`, `spawn robot`, `disable 0`, `step`, `fault`, `rewind`, then `2` and `verify`. A new action after rewind creates an alternate future.
-
-### Verification
+Install [Blood](https://blood-lang.org/) (the candidate was verified using version 0.0.24). The PlasmaUI candidate is on `feature/plasmaui`:
 
 ```sh
-blood check
-blood test
-blood build plasmacore.main -o /tmp/plasmacore-test
-python3 scripts/integration.py /tmp/plasmacore-test
+git clone --branch feature/plasmaui https://github.com/Scimonesays/PlasmaCore.git
+cd PlasmaCore
+blood check && blood test && blood run
 ```
 
-See [architecture](docs/ARCHITECTURE.md), [factory rules](docs/FACTORY.md), [verification](docs/VERIFICATION.md), [safety boundaries](docs/SAFETY.md), [vision](docs/VISION.md), and [roadmap](docs/ROADMAP.md).
+From the same directory, open another terminal and run `blood run plasmacore.plasmaui.main`. The viewer reconnects when the terminal starts. Closing it leaves the simulation running.
+
+![Live PlasmaUI factory schematic](docs/images/plasmaui-live.png)
+
+Once the candidate is merged, use the default branch for new clones. See the [getting started guide](docs/GETTING_STARTED.md) for existing clones and troubleshooting.
+
+Inside Plasma Terminal, try:
+
+```text
+spawn robot
+disable 0
+step
+verify
+rewind
+enable 0
+step
+history
+verify
+3
+verify
+```
+
+The two futures produce different outcomes (125 versus 135 resources), and each can be replayed independently. Use `view` for the temporary text schematic or `quit` to exit. See the [factory showcase guide](docs/FACTORY.md).
+
+## Architecture
+
+```mermaid
+flowchart TD
+    Terminal["Plasma Terminal (current)"]
+    UI["PlasmaUI (read-only)"]
+    Factory["Factory example / domain rules"]
+    Runtime["Reusable deterministic core"]
+    Blood["Blood language"]
+    Terminal --> Factory
+    Terminal -->|"atomic projection"| UI
+    Factory --> Runtime
+    Runtime --> Blood
+```
+
+The application and presentation layers remain independent of the core simulation. The terminal owns the world and publishes a local, read-only projection for PlasmaUI.
+
+| Module | Responsibility |
+| --- | --- |
+| `timeline.blood` | Generic immutable snapshot history, checkout, rewind |
+| `events.blood` | Typed event journal and branch-specific replay paths |
+| `entities.blood` | Bounded entity identities and tag membership |
+| `factory.blood` | Factory-specific state, actions, production and replay |
+| `main.blood` | Terminal commands and output |
+| `visualizer.blood` | Optional, read-only factory schematic |
+| `projection.blood` | Versioned snapshot and validation |
+| `plasmaui.blood` | Native viewer and connection status |
+
+## Documentation
+
+| Document | Purpose |
+| --- | --- |
+| [Vision](docs/VISION.md) | Why PlasmaCore exists; applications and product direction |
+| [Getting started](docs/GETTING_STARTED.md) | Install, run, test, and troubleshoot |
+| [Architecture](docs/ARCHITECTURE.md) | Data model, invariants, module boundaries and future UI |
+| [Factory showcase](docs/FACTORY.md) | Interactive milestone, command reference and demo |
+| [Roadmap](docs/ROADMAP.md) | Proposed milestones and release gates |
+| [Safety and reliability](docs/SAFETY.md) | Experimental limits, verification and habitat boundaries |
+| [Verification](docs/VERIFICATION.md) | Observed test evidence and remaining coverage |
+| [Contributing](CONTRIBUTING.md) | Development, review and contribution workflow |
 
 ## License
 
-Mozilla Public License 2.0. See [LICENSE](LICENSE).
+[Mozilla Public License 2.0](LICENSE). PlasmaCore is independent of the Blood language project. Separate products and integrations may have their own licensing terms; preserve the relevant notices.
+
+[Repository](https://github.com/Scimonesays/PlasmaCore) · [Genesis release candidate (PR #1)](https://github.com/Scimonesays/PlasmaCore/pull/1)

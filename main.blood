@@ -170,6 +170,9 @@ fn run_terminal(mut graph: plasmacore.events.Journal<plasmacore.factory.World, p
 // failure. The graph stays in the terminal and remains usable.
 fn run_shared(mut graph: plasmacore.events.Journal<plasmacore.factory.World, plasmacore.factory.Action>, session: str, mut revision: u64, mut visual: bool, mut pending: str, move lock: std.sys.Fs.Lock) -> bool needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
     defer lock.release()
+    // Readers probe only this unique session lock, never the writer lock.
+    let .Some(session_lock) = (try { std.sys.Fs.lock_path(plasmacore.projection.session_lock_path(session))? }).ok() else { return true }
+    defer session_lock.release()
     if !(plasmacore.projection.publish(graph, session, revision) ?? false) { return true }
     run_terminal(mut graph, session, true, mut revision, mut visual, mut pending)?
 }

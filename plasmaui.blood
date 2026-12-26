@@ -14,8 +14,8 @@ fn read_snapshot() -> plasmacore.projection.Snapshot needs { std.sys.Fs } fails 
     std.json.decode<plasmacore.projection.Snapshot>(bytes.to_str()?)?
 }
 
-fn publisher_present() -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
-    let probe = std.sys.Fs.try_lock_path(plasmacore.projection.LOCK_PATH)?
+fn publisher_present(session: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    let probe = std.sys.Fs.try_lock_path(plasmacore.projection.session_lock_path(session))?
     match move probe {
         .Some(lock) => { std.sys.Fs.Lock.release(move lock); false }
         .None => true,
@@ -23,18 +23,17 @@ fn publisher_present() -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
 }
 
 fn refresh(mut s: Viewer) needs { std.sys.Fs } {
-    // The writer holds this lock for its entire session. Acquiring it means
-    // there is no active publisher, even if a snapshot remains on disk.
-    if !(publisher_present() ?? false) {
-        s.connection = "DISCONNECTED"
-        return
-    }
+    // Read first, then check the lock belonging to that exact session.
     let .Some(next) = (try read_snapshot()).ok() else {
         s.connection = "SNAPSHOT UNAVAILABLE"
         return
     }
     if !plasmacore.projection.valid(next) {
         s.connection = "INVALID SNAPSHOT"
+        return
+    }
+    if !(publisher_present(next.session) ?? false) {
+        s.connection = "DISCONNECTED"
         return
     }
     if s.snapshot is .Some(old) {
