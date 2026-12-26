@@ -23,19 +23,120 @@ pub fn advance(world: World, production_enabled: bool) -> World {
     }
 }
 
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
-    let origin = genesis()
-    let snapshot = advance(origin, true)
-    let alpha = advance(snapshot, true)
-    let beta = advance(snapshot, false)
+// Append-only history: node IDs never change and parents never move.
+@derive(Copy)
+struct Node {
+    world: World,
+    parent: u64,
+}
+
+struct Timeline {
+    nodes: Vec<Node>,
+    active: u64,
+}
+
+fn new_timeline() -> Timeline {
+    let nodes: Vec<Node> = []
+    nodes.push(Node { world: genesis(), parent: 0u64 })
+    Timeline { nodes: nodes, active: 0u64 }
+}
+
+fn current(timeline: Timeline) -> World {
+    timeline.nodes[timeline.active].world
+}
+
+fn record_step(mut timeline: Timeline, enabled: bool) -> bool {
+    // Bound this experimental in-memory session.
+    if timeline.nodes.len() >= 10000u64 { return false }
+    let parent = timeline.active
+    let next = advance(current(timeline), enabled)
+    let id = timeline.nodes.len()
+    timeline.nodes.push(Node { world: next, parent: parent })
+    timeline.active = id
+    true
+}
+
+fn checkout_node(mut timeline: Timeline, id: u64) -> bool {
+    if id >= timeline.nodes.len() { return false }
+    timeline.active = id
+    true
+}
+
+fn rewind_one(mut timeline: Timeline) -> bool {
+    if timeline.active == 0u64 { return false }
+    timeline.active = timeline.nodes[timeline.active].parent
+    true
+}
+
+fn show_status(timeline: Timeline) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let world = current(timeline)
+    std.sys.Stdio.write_out("NODE ${timeline.active} | TICK ${world.tick} | RESOURCES ${world.resources} | MACHINES ${world.machines}\n")?
+}
+
+fn show_history(timeline: Timeline) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("NODE  PARENT  TICK  RESOURCES\n")?
+    for id in 0..timeline.nodes.len() {
+        let node = timeline.nodes[id]
+        let marker = if id == timeline.active { "*" } else { " " }
+        std.sys.Stdio.write_out("$marker ${id}     ${node.parent}      ${node.world.tick}     ${node.world.resources}\n")?
+    }
+}
+
+fn show_help() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("step     Advance one tick with production\n")?
+    std.sys.Stdio.write_out("fault    Advance one tick without production\n")?
+    std.sys.Stdio.write_out("rewind   Return to the parent snapshot\n")?
+    std.sys.Stdio.write_out("history  List every saved snapshot\n")?
+    std.sys.Stdio.write_out("<id>     Visit a snapshot by numeric ID\n")?
+    std.sys.Stdio.write_out("status   Show current world\n")?
+    std.sys.Stdio.write_out("help     Show these commands\n")?
+    std.sys.Stdio.write_out("quit     Exit PlasmaCore\n")?
+    std.sys.Stdio.write_out("Step from an earlier node to create a new timeline.\n")?
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let timeline = new_timeline()
     std.sys.Stdio.write_out("\nPLASMACORE / GENESIS v0.0.1\n")?
-    std.sys.Stdio.write_out("================================\n")?
-    std.sys.Stdio.write_out("Machines: ${origin.machines}\n")?
-    std.sys.Stdio.write_out("Initial resources: ${origin.resources}\n")?
-    std.sys.Stdio.write_out("\nSnapshot at tick ${snapshot.tick}\n")?
-    std.sys.Stdio.write_out("Timeline ALPHA: ${alpha.resources} resources\n")?
-    std.sys.Stdio.write_out("Timeline BETA:  ${beta.resources} resources\n")?
-    std.sys.Stdio.write_out("Difference: ${alpha.resources - beta.resources}\n")?
+    std.sys.Stdio.write_out("Interactive timeline laboratory\n\n")?
+    show_help()?
+    show_status(timeline)?
+    while true {
+        std.sys.Stdio.write_out("\nplasma > ")?
+        let buffer = std.bytes.Bytes.new()
+        if std.sys.Stdio.read_in(mut buffer)? == 0u64 { return }
+        let input = buffer.to_str()?
+        for line in input.split("\n") {
+            let command = line.trim()
+            if command.is_empty() { continue }
+            if command == "quit" { return }
+            if command == "help" {
+                show_help()?
+            } else if command == "status" {
+                show_status(timeline)?
+            } else if command == "history" {
+                show_history(timeline)?
+            } else if command == "step" || command == "fault" {
+                if record_step(mut timeline, command == "step") {
+                    show_status(timeline)?
+                } else {
+                    std.sys.Stdio.write_out("Session history full.\n")?
+                }
+            } else if command == "rewind" {
+                if rewind_one(mut timeline) {
+                    show_status(timeline)?
+                } else {
+                    std.sys.Stdio.write_out("Already at the original snapshot.\n")?
+                }
+            } else {
+                let id = std.num.parse_u64(command) ?? std.u64.MAX
+                if checkout_node(mut timeline, id) {
+                    show_status(timeline)?
+                } else {
+                    std.sys.Stdio.write_out("Unknown command or snapshot. Type help.\n")?
+                }
+            }
+        }
+    }
 }
 
 test "genesis state" {
@@ -72,4 +173,35 @@ test "paused production preserves inventory" {
     assert world.resources == 100u64
     assert world.machines == 3u64
     assert world.tick == 1u64
+}
+
+test "rewind and fork preserve both worlds" {
+    let timeline = new_timeline()
+    let a = record_step(mut timeline, true)
+    let b = record_step(mut timeline, true)
+    assert a && b
+    assert current(timeline).resources == 160u64
+    let rewound = rewind_one(mut timeline)
+    assert rewound
+    assert timeline.active == 1u64
+    let c = record_step(mut timeline, false)
+    assert c
+    assert current(timeline).resources == 130u64
+    assert timeline.nodes.len() == 4u64
+    assert timeline.nodes[2u64].parent == 1u64
+    assert timeline.nodes[3u64].parent == 1u64
+    let switched = checkout_node(mut timeline, 2u64)
+    assert switched
+    assert current(timeline).resources == 160u64
+}
+
+test "invalid checkout and root rewind do not mutate state" {
+    let timeline = new_timeline()
+    let before = current(timeline)
+    let invalid = checkout_node(mut timeline, 99u64)
+    let rewound = rewind_one(mut timeline)
+    assert !invalid
+    assert !rewound
+    assert current(timeline) == before
+    assert timeline.nodes.len() == 1u64
 }
