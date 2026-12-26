@@ -1,5 +1,11 @@
 # Architecture
 
+## Target runtime contract
+
+PlasmaCore aims to provide reusable state, time, events, behavior, rules and storage primitives. The central contract is **observe → simulate → decide → act → verify → remember**. These are conceptual capabilities, not a required pipeline for every operation. Domain-specific policy and behavior produce explicit commands; the authoritative runtime validates and applies them, records inputs and exposes outcomes. Runtime primitives must not depend on the demo, GUI, device hardware or a particular AI model.
+
+Only state/history, bounded tags, typed events and factory-specific transition/replay are implemented in Genesis. General rule enforcement, behavior planning, persistence and external integration are future design work. Determinism claims are limited to a pinned initial state, ordered inputs and compatible rule/engine version; query external services only during recorded live execution, never during deterministic replay.
+
 ## Current implementation
 
 The Genesis package consists of six Blood source modules. No browser, network server or external AI model is required.
@@ -64,6 +70,6 @@ Interface milestone acceptance:
 
 ## Future persistence and extensibility
 
-A durable format should record schema version, engine/ruleset version, root state, stable node IDs, parent links, typed inputs and active ID. Validate structure and replay before accepting loaded history; reject incompatible or corrupt data, and use atomic saves. This is a design target, not implemented behavior.
+Persistence is the next foundational milestone after the first graphical viewer. A durable format should record schema version, engine/ruleset version, root state, stable node IDs, parent links, typed inputs and active ID. Validate structure and replay before accepting loaded history; reject incompatible or corrupt data, and use atomic saves. This is a design target, not implemented behavior.
 
-A future SDK should expose reusable modules and a documented transition interface. A dynamic component system, spatial solver, task scheduler and third-party plugins will require separate tests and API decisions. External agents and real-world observations must be recorded as inputs; replay must not query a nondeterministic service again.
+A future SDK should expose a small reusable transition, state and event interface after the factory is proven. Validate it with a second independent domain; no factory-specific concepts should leak into the general API. A dynamic component system, spatial solver, task scheduler and third-party plugins will require separate tests and API decisions. External agents and real-world observations must be recorded as inputs; replay must not query a nondeterministic service again.
