@@ -95,3 +95,62 @@ test "invalid checkout and root rewind do not mutate state" {
     assert plasmacore.timeline.current(graph) == before
     assert plasmacore.timeline.count(graph) == 1u64
 }
+
+@derive(Copy, std.Eq)
+pub enum Action { Produce, Fault }
+
+pub fn new_journal() -> plasmacore.events.Journal<World, Action> {
+    plasmacore.events.create<World, Action>(genesis(), 10000u64)
+}
+
+pub fn apply(world: World, action: Action) -> World {
+    match action {
+        .Produce => advance(world, true),
+        .Fault => advance(world, false),
+    }
+}
+
+pub fn dispatch(mut journal: plasmacore.events.Journal<World, Action>, action: Action) -> bool {
+    let next = apply(plasmacore.events.current(journal), action)
+    plasmacore.events.append(mut journal, action, next)
+}
+
+pub fn action_name(action: Action) -> str {
+    match action {
+        .Produce => "PRODUCE",
+        .Fault => "FAULT",
+    }
+}
+
+/// Reconstruct from the root and recorded actions; do not trust saved intermediate states.
+pub fn verify_replay(journal: plasmacore.events.Journal<World, Action>, id: u64) -> bool {
+    let .Some(expected) = plasmacore.events.snapshot(journal, id) else { return false }
+    let .Some(actions) = plasmacore.events.path(journal, id) else { return false }
+    let .Some(root) = plasmacore.events.snapshot(journal, 0u64) else { return false }
+    let state = root
+    for action in actions {
+        state = apply(state, action)
+    }
+    state == expected
+}
+
+test "replay reconstructs both recorded factory futures" {
+    let journal = new_journal()
+    let a = dispatch(mut journal, .Produce)
+    let b = dispatch(mut journal, .Produce)
+    let back = plasmacore.events.rewind(mut journal)
+    let c = dispatch(mut journal, .Fault)
+    assert a && b && back && c
+    assert verify_replay(journal, 0u64)
+    assert verify_replay(journal, 2u64)
+    assert verify_replay(journal, 3u64)
+    assert !verify_replay(journal, 99u64)
+    assert plasmacore.events.active_id(journal) == 3u64
+}
+
+test "replay detects a mismatched recorded state" {
+    let journal = new_journal()
+    let accepted = plasmacore.events.append(mut journal, .Produce, genesis())
+    assert accepted
+    assert !verify_replay(journal, 1u64)
+}
