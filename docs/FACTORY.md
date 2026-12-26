@@ -1,0 +1,66 @@
+# Plasma Factory
+
+The first showcase is a simulation laboratory with a game-like presentation. The long-term objective is an autonomous miniature factory in which robots transport resources, machines produce components, energy is managed and equipment failures are handled under programmable rules.
+
+Today the factory is a small deterministic model, not a spatial simulation. Machines and robots are individually addressable, enabled machine production adds 10 resources per tick, enabled robot production adds 5, and a fault skips production for a tick. Initial state: 100 resources, three enabled machines, zero robots.
+
+## Demonstration: two futures
+
+Start a fresh session with `blood run` and type one line at a time at the Plasma prompt:
+
+```text
+view
+spawn robot
+disable 0
+step
+verify
+rewind
+enable 0
+step
+history
+verify
+3
+verify
+```
+
+Expected:
+
+| Node | Parent | Tick | Resources | Action |
+| --- | --- | --- | --- | --- |
+| 0 | — | 0 | 100 | Genesis |
+| 1 | 0 | 0 | 100 | Spawn robot |
+| 2 | 1 | 0 | 100 | Disable machine 0 |
+| 3 | 2 | 1 | 125 | Production |
+| 4 | 2 | 0 | 100 | Enable machine 0 after rewind |
+| 5 | 4 | 1 | 135 | Production |
+
+Both node 5 and node 3 should output `REPLAY VERIFIED` when selected and verified. The original history remains intact. The view toggle does not create a node.
+
+## Command reference
+
+| Command | Effect |
+| --- | --- |
+| `step` | Advance one tick with production from enabled entities |
+| `fault` | Advance one tick with no production |
+| `entities` | List entities and enabled/disabled status |
+| `spawn machine`, `spawn robot` | Allocate an entity on the active branch |
+| `disable <id>`, `enable <id>` | Change an entity's state |
+| `rewind` | Select the active node's parent |
+| `<numeric node ID>` | Checkout an existing snapshot |
+| `history` | Show IDs, parent IDs, ticks, resources and events |
+| `verify` | Reconstruct active state from recorded inputs and compare |
+| `status` | Print current world statistics |
+| `view` | Toggle the optional read-only ASCII schematic |
+| `help`, `quit` | List commands or exit |
+
+Current input is intended for short interactive commands, not an automated scripting API. No saved session survives exit.
+
+## Visual direction
+
+The terminal should be a command center, not the normal graphical viewer. Planned PlasmaUI will show a separate live factory window, with a synchronized state feed from the same authority. The ASCII schematic is an optional debugging view and its station links are illustrative.
+
+The next high-value demonstration is a graphical viewer that follows terminal spawn/disable/step/rewind. Then add actual positions and movement, resource transfer, power, behaviors and fault recovery. Avoid programming rendering-only physics or robot behavior that the core cannot reproduce.
+
+## Autonomous milestone
+
+A proposed success scenario is a bounded simulated factory that meets a production objective over a defined duration while respecting resource and energy limits, recovers from scripted equipment faults, records all relevant actions and can be replayed and compared across two strategies. No real hardware or autonomous life-support operation is implied.
