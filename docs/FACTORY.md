@@ -59,8 +59,12 @@ Current input is intended for short interactive commands, not an automated scrip
 
 The terminal should be a command center, not the normal graphical viewer. Planned PlasmaUI will show a separate live factory window, with a synchronized state feed from the same authority. The ASCII schematic is an optional debugging view and its station links are illustrative.
 
-The next high-value demonstration is a graphical viewer that follows terminal spawn/disable/step/rewind. Then add actual positions and movement, resource transfer, power, behaviors and fault recovery. Avoid programming rendering-only physics or robot behavior that the core cannot reproduce.
+The next high-value demonstration is a graphical viewer that follows terminal spawn/disable/step/rewind. Then establish durable save/load before extending to actual positions and movement, resource transfer, power, behaviors and fault recovery. Avoid programming rendering-only physics or robot behavior that the core cannot reproduce.
 
 ## Autonomous milestone
 
-A proposed success scenario is a bounded simulated factory that meets a production objective over a defined duration while respecting resource and energy limits, recovers from scripted equipment faults, records all relevant actions and can be replayed and compared across two strategies. No real hardware or autonomous life-support operation is implied.
+A proposed success scenario is a bounded simulated factory that meets a production objective over a defined tick budget while respecting resource and energy limits, recovers from scripted equipment faults, records all relevant actions and can be replayed and compared across two strategies.
+
+The signature demonstration is to start from one initial state, trigger a deterministic machine or power fault, observe the original outcome, rewind, change one strategy and compare the two timelines. Record completed production, energy use, downtime, rule violations and manual interventions (once those metrics are implemented). The viewer must show the real engine state; all actions must be captured for replay. Avoid claiming full autonomy until the defined objective is met without manual intervention during the measured run.
+
+The showcase is a technical proving ground, not a requirement to recreate a commercial factory game. No real hardware or autonomous life-support operation is implied.
