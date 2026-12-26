@@ -30,7 +30,7 @@ blood run
 - `view`: toggle a read-only ASCII factory view; it redraws below world status after stepping, spawning, rewinding and checkout.
 - `status`, `help`, `quit`.
 
-Try `step`, `step`, `rewind`, `fault`, `history`, then `2` to return to the original future.
+Try `step`, `step`, `rewind`, `fault`, `history`, then `2` to return to the original future. Type `view` to toggle the factory schematic.
 
 ## Architecture
 
@@ -47,7 +47,7 @@ The timeline does not depend on the factory, terminal, networking, or graphics. 
 
 ## Scope
 
-This terminal prototype stores up to 10,000 snapshots in memory; exiting discards them. It is not yet an entity-component engine, general-purpose runtime, physics engine, or AI system. Terminal input is intended for short commands entered interactively. The core branch separates the reusable timeline from the factory and terminal. The generic timeline supports copyable state types, with a configurable snapshot limit; the terminal uses 10,000. Validate the visualizer branch on Blood 0.0.24 before merging. The preceding entity branch passed all 21 tests and live replay checks on macOS. The visualizer shows real entity states, ticks, resources and enabled counts; the layout and links are schematic, not simulated movement or physical conveyors. The identity/tag module is not yet a full dynamic entity-component system.
+This terminal prototype stores up to 10,000 snapshots in memory; exiting discards them. It is not yet an entity-component engine, general-purpose runtime, physics engine, or AI system. Terminal input is intended for short commands entered interactively. The core branch separates the reusable timeline from the factory and terminal. The generic timeline supports copyable state types, with a configurable snapshot limit; the terminal uses 10,000. The Genesis release candidate passed `blood check` and all 23 tests on Apple Silicon macOS with Blood 0.0.24. Live testing verified entity changes, replay of both alternate futures, and factory-view updates after spawning, disabling, stepping and rewinding. Other platforms have not yet been verified. The visualizer shows real entity states, ticks, resources and enabled counts; the layout and links are schematic, not simulated movement or physical conveyors. The identity/tag module is not yet a full dynamic entity-component system.
 
 ## License
 
