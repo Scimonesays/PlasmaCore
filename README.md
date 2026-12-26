@@ -27,6 +27,7 @@ blood run
 - `spawn machine` / `spawn robot`: add an entity.
 - `disable <id>` / `enable <id>`: change an existing entity's production state.
 - `verify`: reconstruct the active branch from its recorded actions and compare it with the stored state.
+- `view`: toggle a read-only ASCII factory view; it redraws below world status after stepping, spawning, rewinding and checkout.
 - `status`, `help`, `quit`.
 
 Try `step`, `step`, `rewind`, `fault`, `history`, then `2` to return to the original future.
@@ -36,6 +37,7 @@ Try `step`, `step`, `rewind`, `fault`, `history`, then `2` to return to the orig
 | File | Responsibility |
 | --- | --- |
 | `timeline.blood` | Generic append-only history, snapshots, checkout and rewind |
+| `visualizer.blood` | Optional read-only factory schematic; no simulation logic |
 | `entities.blood` | Stable branch-local identities and reusable tag component sets |
 | `events.blood` | Generic typed event journal and branch-specific replay paths |
 | `factory.blood` | Factory state and deterministic production rules |
@@ -45,7 +47,7 @@ The timeline does not depend on the factory, terminal, networking, or graphics. 
 
 ## Scope
 
-This terminal prototype stores up to 10,000 snapshots in memory; exiting discards them. It is not yet an entity-component engine, general-purpose runtime, physics engine, or AI system. Terminal input is intended for short commands entered interactively. The core branch separates the reusable timeline from the factory and terminal. The generic timeline supports copyable state types, with a configurable snapshot limit; the terminal uses 10,000. Validate the entity branch on Blood 0.0.24 before merging. The preceding event branch passed 15 tests and both live replay checks on macOS. The identity/tag module is not yet a full dynamic entity-component system.
+This terminal prototype stores up to 10,000 snapshots in memory; exiting discards them. It is not yet an entity-component engine, general-purpose runtime, physics engine, or AI system. Terminal input is intended for short commands entered interactively. The core branch separates the reusable timeline from the factory and terminal. The generic timeline supports copyable state types, with a configurable snapshot limit; the terminal uses 10,000. Validate the visualizer branch on Blood 0.0.24 before merging. The preceding entity branch passed all 21 tests and live replay checks on macOS. The visualizer shows real entity states, ticks, resources and enabled counts; the layout and links are schematic, not simulated movement or physical conveyors. The identity/tag module is not yet a full dynamic entity-component system.
 
 ## License
 
