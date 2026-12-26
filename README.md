@@ -23,6 +23,7 @@ blood run
 - `rewind`: return to the current snapshot's parent.
 - `history`: list all snapshots and their parent IDs.
 - Enter a numeric node ID to revisit a snapshot.
+- `verify`: reconstruct the active branch from its recorded actions and compare it with the stored state.
 - `status`, `help`, `quit`.
 
 Try `step`, `step`, `rewind`, `fault`, `history`, then `2` to return to the original future.
@@ -32,14 +33,15 @@ Try `step`, `step`, `rewind`, `fault`, `history`, then `2` to return to the orig
 | File | Responsibility |
 | --- | --- |
 | `timeline.blood` | Generic append-only history, snapshots, checkout and rewind |
+| `events.blood` | Generic typed event journal and branch-specific replay paths |
 | `factory.blood` | Factory state and deterministic production rules |
 | `main.blood` | Terminal input and output |
 
-The timeline does not depend on the factory, terminal, networking, or graphics. To build another simulation, define a copyable state type and a transition function; append each resulting state to a timeline. The core remains in memory and does not yet persist events.
+The timeline does not depend on the factory, terminal, networking, or graphics. To build another simulation, define a copyable state type and a transition function; append each resulting state to a timeline. The event journal records commands and resulting states together. Factory replay reconstructs state from genesis and the selected branch's input history. Events and snapshots are still in memory only.
 
 ## Scope
 
-This terminal prototype stores up to 10,000 snapshots in memory; exiting discards them. It is not yet an entity-component engine, general-purpose runtime, physics engine, or AI system. Terminal input is intended for short commands entered interactively. The core branch separates the reusable timeline from the factory and terminal. The generic timeline supports copyable state types, with a configurable snapshot limit; the terminal uses 10,000. Validate the core branch on Blood 0.0.24 before merging.
+This terminal prototype stores up to 10,000 snapshots in memory; exiting discards them. It is not yet an entity-component engine, general-purpose runtime, physics engine, or AI system. Terminal input is intended for short commands entered interactively. The core branch separates the reusable timeline from the factory and terminal. The generic timeline supports copyable state types, with a configurable snapshot limit; the terminal uses 10,000. Validate the event branch on Blood 0.0.24 before merging. The preceding core branch passed 10 tests on macOS.
 
 ## License
 
