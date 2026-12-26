@@ -27,9 +27,19 @@ blood run
 
 Try `step`, `step`, `rewind`, `fault`, `history`, then `2` to return to the original future.
 
+## Architecture
+
+| File | Responsibility |
+| --- | --- |
+| `timeline.blood` | Generic append-only history, snapshots, checkout and rewind |
+| `factory.blood` | Factory state and deterministic production rules |
+| `main.blood` | Terminal input and output |
+
+The timeline does not depend on the factory, terminal, networking, or graphics. To build another simulation, define a copyable state type and a transition function; append each resulting state to a timeline. The core remains in memory and does not yet persist events.
+
 ## Scope
 
-This terminal prototype stores up to 10,000 snapshots in memory; exiting discards them. It is not yet an entity-component engine, general-purpose runtime, physics engine, or AI system. Terminal input is intended for short commands entered interactively. The next milestone is validation of this terminal branch on Blood 0.0.24, followed by separating the reusable timeline core from the factory example.
+This terminal prototype stores up to 10,000 snapshots in memory; exiting discards them. It is not yet an entity-component engine, general-purpose runtime, physics engine, or AI system. Terminal input is intended for short commands entered interactively. The core branch separates the reusable timeline from the factory and terminal. The generic timeline supports copyable state types, with a configurable snapshot limit; the terminal uses 10,000. Validate the core branch on Blood 0.0.24 before merging.
 
 ## License
 
