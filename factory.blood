@@ -1,0 +1,277 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace plasmacore.factory
+
+@derive(Copy, std.Eq)
+pub struct World {
+    pub tick: u64,
+    pub resources: u64,
+    priv registry: plasmacore.entities.Registry,
+    priv machine: plasmacore.entities.Tags,
+    priv robot: plasmacore.entities.Tags,
+    priv disabled: plasmacore.entities.Tags,
+}
+
+pub fn entity_count(world: World) -> u64 { plasmacore.entities.count(world.registry) }
+
+pub fn is_enabled(world: World, id: u64) -> bool {
+    plasmacore.entities.exists(world.registry, id) && !plasmacore.entities.contains(world.disabled, id)
+}
+
+pub fn entity_kind(world: World, id: u64) -> str {
+    if !plasmacore.entities.exists(world.registry, id) { return "UNKNOWN" }
+    if plasmacore.entities.contains(world.machine, id) { "MACHINE" } else { "ROBOT" }
+}
+
+pub fn machine_count(world: World) -> u64 {
+    let n = 0u64
+    for id in 0..entity_count(world) {
+        if plasmacore.entities.contains(world.machine, id) { n += 1u64 }
+    }
+    n
+}
+
+pub fn robot_count(world: World) -> u64 {
+    let n = 0u64
+    for id in 0..entity_count(world) {
+        if plasmacore.entities.contains(world.robot, id) { n += 1u64 }
+    }
+    n
+}
+
+pub fn spawn_entity(world: World, machine: bool) -> World {
+    let id = entity_count(world)
+    let next = world
+    next.registry = plasmacore.entities.spawn(world.registry)
+    if next.registry == world.registry { return world }
+    if machine {
+        next.machine = plasmacore.entities.attach(next.registry, world.machine, id)
+    } else {
+        next.robot = plasmacore.entities.attach(next.registry, world.robot, id)
+    }
+    next
+}
+
+pub fn set_enabled(world: World, id: u64, enabled: bool) -> World {
+    if !plasmacore.entities.exists(world.registry, id) { return world }
+    let next = world
+    next.disabled = if enabled {
+        plasmacore.entities.detach(world.registry, world.disabled, id)
+    } else {
+        plasmacore.entities.attach(world.registry, world.disabled, id)
+    }
+    next
+}
+
+pub fn genesis() -> World {
+    let world = World {
+        tick: 0u64,
+        resources: 100u64,
+        registry: plasmacore.entities.empty_registry(),
+        machine: plasmacore.entities.empty_tags(),
+        robot: plasmacore.entities.empty_tags(),
+        disabled: plasmacore.entities.empty_tags(),
+    }
+    for _ in 0..3u64 { world = spawn_entity(world, true) }
+    world
+}
+
+/// Deterministic rule: enabled machines produce 10, enabled robots produce 5.
+pub fn advance(world: World, production_enabled: bool) -> World {
+    let produced = 0u64
+    if production_enabled {
+        for id in 0..entity_count(world) {
+            if is_enabled(world, id) {
+                if plasmacore.entities.contains(world.machine, id) { produced += 10u64 }
+                if plasmacore.entities.contains(world.robot, id) { produced += 5u64 }
+            }
+        }
+    }
+    let next = world
+    next.tick += 1u64
+    next.resources += produced
+    next
+}
+
+// Domain adapter: the timeline engine knows nothing about production.
+pub fn record_step(mut graph: plasmacore.timeline.Timeline<World>, enabled: bool) -> bool {
+    let next = advance(plasmacore.timeline.current(graph), enabled)
+    plasmacore.timeline.append(mut graph, next)
+}
+
+test "genesis state" {
+    let world = genesis()
+    assert world.tick == 0u64
+    assert world.resources == 100u64
+    assert machine_count(world) == 3u64
+}
+
+test "simulation advances" {
+    let world = advance(genesis(), true)
+    assert world.tick == 1u64
+    assert world.resources == 130u64
+}
+
+test "deterministic execution" {
+    let first = advance(advance(genesis(), true), false)
+    let second = advance(advance(genesis(), true), false)
+    assert first == second
+}
+
+test "independent timelines" {
+    let snapshot = advance(genesis(), true)
+    let alpha = advance(snapshot, true)
+    let beta = advance(snapshot, false)
+    assert alpha.resources == 160u64
+    assert beta.resources == 130u64
+    assert snapshot.resources == 130u64
+    assert alpha.tick == beta.tick
+}
+
+test "paused production preserves inventory" {
+    let world = advance(genesis(), false)
+    assert world.resources == 100u64
+    assert machine_count(world) == 3u64
+    assert world.tick == 1u64
+}
+
+test "rewind and fork preserve both factory worlds" {
+    let graph = plasmacore.timeline.create(genesis(), 100u64)
+    let a = record_step(mut graph, true)
+    let b = record_step(mut graph, true)
+    assert a && b
+    assert plasmacore.timeline.current(graph).resources == 160u64
+    let rewound = plasmacore.timeline.rewind(mut graph)
+    assert rewound
+    assert plasmacore.timeline.active_id(graph) == 1u64
+    let c = record_step(mut graph, false)
+    assert c
+    assert plasmacore.timeline.current(graph).resources == 130u64
+    assert plasmacore.timeline.count(graph) == 4u64
+    assert plasmacore.timeline.parent_id(graph, 2u64) == .Some(1u64)
+    assert plasmacore.timeline.parent_id(graph, 3u64) == .Some(1u64)
+    let switched = plasmacore.timeline.checkout(mut graph, 2u64)
+    assert switched
+    assert plasmacore.timeline.current(graph).resources == 160u64
+}
+
+test "invalid checkout and root rewind do not mutate state" {
+    let graph = plasmacore.timeline.create(genesis(), 100u64)
+    let before = plasmacore.timeline.current(graph)
+    let invalid = plasmacore.timeline.checkout(mut graph, 99u64)
+    let rewound = plasmacore.timeline.rewind(mut graph)
+    assert !invalid
+    assert !rewound
+    assert plasmacore.timeline.current(graph) == before
+    assert plasmacore.timeline.count(graph) == 1u64
+}
+
+@derive(Copy, std.Eq)
+pub enum Action { Produce, Fault, SpawnMachine, SpawnRobot, Disable { id: u64 }, Enable { id: u64 } }
+
+pub fn new_journal() -> plasmacore.events.Journal<World, Action> {
+    plasmacore.events.create<World, Action>(genesis(), 10000u64)
+}
+
+pub fn apply(world: World, action: Action) -> World {
+    match action {
+        .Produce => advance(world, true),
+        .Fault => advance(world, false),
+        .SpawnMachine => spawn_entity(world, true),
+        .SpawnRobot => spawn_entity(world, false),
+        .Disable(id) => set_enabled(world, id, false),
+        .Enable(id) => set_enabled(world, id, true),
+    }
+}
+
+pub fn dispatch(mut journal: plasmacore.events.Journal<World, Action>, action: Action) -> bool {
+    let before = plasmacore.events.current(journal)
+    let next = apply(before, action)
+    if next == before { return false }
+    plasmacore.events.append(mut journal, action, next)
+}
+
+pub fn action_name(action: Action) -> str {
+    match action {
+        .Produce => "PRODUCE",
+        .Fault => "FAULT",
+        .SpawnMachine => "SPAWN MACHINE",
+        .SpawnRobot => "SPAWN ROBOT",
+        .Disable(id) => "DISABLE $id",
+        .Enable(id) => "ENABLE $id",
+    }
+}
+
+/// Reconstruct from the root and recorded actions; do not trust saved intermediate states.
+pub fn verify_replay(journal: plasmacore.events.Journal<World, Action>, id: u64) -> bool {
+    let .Some(expected) = plasmacore.events.snapshot(journal, id) else { return false }
+    let .Some(actions) = plasmacore.events.path(journal, id) else { return false }
+    let .Some(root) = plasmacore.events.snapshot(journal, 0u64) else { return false }
+    let state = root
+    for action in actions {
+        state = apply(state, action)
+    }
+    state == expected
+}
+
+test "replay reconstructs both recorded factory futures" {
+    let journal = new_journal()
+    let a = dispatch(mut journal, .Produce)
+    let b = dispatch(mut journal, .Produce)
+    let back = plasmacore.events.rewind(mut journal)
+    let c = dispatch(mut journal, .Fault)
+    assert a && b && back && c
+    assert verify_replay(journal, 0u64)
+    assert verify_replay(journal, 2u64)
+    assert verify_replay(journal, 3u64)
+    assert !verify_replay(journal, 99u64)
+    assert plasmacore.events.active_id(journal) == 3u64
+}
+
+test "replay detects a mismatched recorded state" {
+    let journal = new_journal()
+    let accepted = plasmacore.events.append(mut journal, .Produce, genesis())
+    assert accepted
+    assert !verify_replay(journal, 1u64)
+}
+
+test "entity components drive production and do not alter old snapshots" {
+    let original = genesis()
+    let expanded = spawn_entity(original, false)
+    let disabled = set_enabled(expanded, 0u64, false)
+    assert entity_count(original) == 3u64
+    assert machine_count(expanded) == 3u64
+    assert robot_count(expanded) == 1u64
+    assert entity_kind(expanded, 3u64) == "ROBOT"
+    assert advance(expanded, true).resources == 135u64
+    assert advance(disabled, true).resources == 125u64
+    assert is_enabled(expanded, 0u64)
+    assert !is_enabled(disabled, 0u64)
+}
+
+test "spawn and disable actions replay across two futures" {
+    let journal = new_journal()
+    let a = dispatch(mut journal, .SpawnRobot)
+    let b = dispatch(mut journal, .Disable(0u64))
+    let c = dispatch(mut journal, .Produce)
+    assert a && b && c
+    assert plasmacore.events.current(journal).resources == 125u64
+    assert verify_replay(journal, 3u64)
+    let switched = plasmacore.events.checkout(mut journal, 1u64)
+    let alternate = dispatch(mut journal, .Produce)
+    assert switched && alternate
+    assert plasmacore.events.current(journal).resources == 135u64
+    assert verify_replay(journal, 4u64)
+    assert verify_replay(journal, 3u64)
+}
+
+test "invalid and redundant actions create no history" {
+    let journal = new_journal()
+    let invalid = dispatch(mut journal, .Disable(99u64))
+    let redundant = dispatch(mut journal, .Enable(0u64))
+    assert !invalid && !redundant
+    assert plasmacore.events.count(journal) == 1u64
+    let valid = dispatch(mut journal, .Disable(0u64))
+    let again = dispatch(mut journal, .Disable(0u64))
+    assert valid && !again
+    assert plasmacore.events.count(journal) == 2u64
+}
