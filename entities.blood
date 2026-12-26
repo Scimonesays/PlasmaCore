@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace plasmacore.entities
+
+/// Compact branch-local identities: IDs are allocated in ascending order.
+@derive(Copy, std.Eq)
+pub struct Registry { priv next: u64 }
+
+/// A tag component: membership in a set of at most 64 entities.
+@derive(Copy, std.Eq)
+pub struct Tags { priv bits: u64 }
+
+pub fn empty_registry() -> Registry { Registry { next: 0u64 } }
+pub fn empty_tags() -> Tags { Tags { bits: 0u64 } }
+pub fn count(registry: Registry) -> u64 { registry.next }
+pub fn exists(registry: Registry, id: u64) -> bool { id < registry.next }
+
+pub fn spawn(registry: Registry) -> Registry {
+    if registry.next >= 64u64 { return registry }
+    Registry { next: registry.next + 1u64 }
+}
+
+pub fn contains(tags: Tags, id: u64) -> bool {
+    if id >= 64u64 { return false }
+    (tags.bits & (1u64 << id)) != 0u64
+}
+
+pub fn attach(registry: Registry, tags: Tags, id: u64) -> Tags {
+    if !exists(registry, id) { return tags }
+    Tags { bits: tags.bits | (1u64 << id) }
+}
+
+pub fn detach(registry: Registry, tags: Tags, id: u64) -> Tags {
+    if !exists(registry, id) { return tags }
+    Tags { bits: tags.bits & (std.u64.MAX ^ (1u64 << id)) }
+}
+
+test "identities are sequential and bounded" {
+    let registry = empty_registry()
+    for _ in 0..64u64 { registry = spawn(registry) }
+    assert count(registry) == 64u64
+    assert exists(registry, 63u64)
+    assert !exists(registry, 64u64)
+    assert spawn(registry) == registry
+}
+
+test "independent component sets can overlap" {
+    let registry = spawn(spawn(empty_registry()))
+    let one = attach(registry, empty_tags(), 0u64)
+    let two = attach(registry, empty_tags(), 1u64)
+    let both = attach(registry, one, 1u64)
+    assert contains(one, 0u64)
+    assert !contains(one, 1u64)
+    assert contains(two, 1u64)
+    assert contains(both, 0u64) && contains(both, 1u64)
+    let removed = detach(registry, both, 0u64)
+    assert !contains(removed, 0u64) && contains(removed, 1u64)
+}
+
+test "unknown entity IDs cannot acquire components" {
+    let registry = spawn(empty_registry())
+    let tags = empty_tags()
+    assert attach(registry, tags, 1u64) == tags
+    assert detach(registry, tags, std.u64.MAX) == tags
+    assert !contains(tags, std.u64.MAX)
+}
