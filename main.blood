@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: MPL-2.0
 namespace plasmacore
 
-fn show_status(graph: plasmacore.timeline.Timeline<plasmacore.factory.World>) needs { std.sys.Stdio } fails { std.sys.IoError } {
-    let world = plasmacore.timeline.current(graph)
-    std.sys.Stdio.write_out("NODE ${plasmacore.timeline.active_id(graph)} | TICK ${world.tick} | RESOURCES ${world.resources} | MACHINES ${world.machines}\n")?
+fn show_status(graph: plasmacore.events.Journal<plasmacore.factory.World, plasmacore.factory.Action>) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let world = plasmacore.events.current(graph)
+    std.sys.Stdio.write_out("NODE ${plasmacore.events.active_id(graph)} | TICK ${world.tick} | RESOURCES ${world.resources} | MACHINES ${world.machines}\n")?
 }
 
-fn show_history(graph: plasmacore.timeline.Timeline<plasmacore.factory.World>) needs { std.sys.Stdio } fails { std.sys.IoError } {
-    std.sys.Stdio.write_out("NODE  PARENT  TICK  RESOURCES\n")?
-    for id in 0..plasmacore.timeline.count(graph) {
-        let .Some(world) = plasmacore.timeline.snapshot(graph, id) else { continue }
-        let parent = plasmacore.timeline.parent_id(graph, id) ?? 0u64
-        let marker = if id == plasmacore.timeline.active_id(graph) { "*" } else { " " }
-        std.sys.Stdio.write_out("$marker ${id}     ${parent}      ${world.tick}     ${world.resources}\n")?
+fn show_history(graph: plasmacore.events.Journal<plasmacore.factory.World, plasmacore.factory.Action>) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("NODE  PARENT  TICK  RESOURCES  EVENT\n")?
+    for id in 0..plasmacore.events.count(graph) {
+        let .Some(world) = plasmacore.events.snapshot(graph, id) else { continue }
+        let parent = plasmacore.events.parent_id(graph, id) ?? 0u64
+        let marker = if id == plasmacore.events.active_id(graph) { "*" } else { " " }
+        let event = match plasmacore.events.event_at(graph, id) {
+            .Some(action) => plasmacore.factory.action_name(action),
+            .None => "GENESIS",
+        }
+        std.sys.Stdio.write_out("$marker ${id}     ${parent}      ${world.tick}     ${world.resources}     $event\n")?
     }
 }
 
@@ -23,13 +27,14 @@ fn show_help() needs { std.sys.Stdio } fails { std.sys.IoError } {
     std.sys.Stdio.write_out("history  List every saved snapshot\n")?
     std.sys.Stdio.write_out("<id>     Visit a snapshot by numeric ID\n")?
     std.sys.Stdio.write_out("status   Show current world\n")?
+    std.sys.Stdio.write_out("verify   Replay the active branch and compare state\n")?
     std.sys.Stdio.write_out("help     Show these commands\n")?
     std.sys.Stdio.write_out("quit     Exit PlasmaCore\n")?
     std.sys.Stdio.write_out("Step from an earlier node to create a new timeline.\n")?
 }
 
 pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
-    let graph = plasmacore.timeline.create(plasmacore.factory.genesis(), 10000u64)
+    let graph = plasmacore.factory.new_journal()
     std.sys.Stdio.write_out("\nPLASMACORE / GENESIS v0.0.1\n")?
     std.sys.Stdio.write_out("Interactive timeline laboratory\n\n")?
     show_help()?
@@ -49,21 +54,29 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
                 show_status(graph)?
             } else if command == "history" {
                 show_history(graph)?
+            } else if command == "verify" {
+                let id = plasmacore.events.active_id(graph)
+                if plasmacore.factory.verify_replay(graph, id) {
+                    std.sys.Stdio.write_out("REPLAY VERIFIED | NODE $id\n")?
+                } else {
+                    std.sys.Stdio.write_out("REPLAY MISMATCH | NODE $id\n")?
+                }
             } else if command == "step" || command == "fault" {
-                if plasmacore.factory.record_step(mut graph, command == "step") {
+                let action: plasmacore.factory.Action = if command == "step" { .Produce } else { .Fault }
+                if plasmacore.factory.dispatch(mut graph, action) {
                     show_status(graph)?
                 } else {
                     std.sys.Stdio.write_out("Session history full.\n")?
                 }
             } else if command == "rewind" {
-                if plasmacore.timeline.rewind(mut graph) {
+                if plasmacore.events.rewind(mut graph) {
                     show_status(graph)?
                 } else {
                     std.sys.Stdio.write_out("Already at the original snapshot.\n")?
                 }
             } else {
                 let id = std.num.parse_u64(command) ?? std.u64.MAX
-                if plasmacore.timeline.checkout(mut graph, id) {
+                if plasmacore.events.checkout(mut graph, id) {
                     show_status(graph)?
                 } else {
                     std.sys.Stdio.write_out("Unknown command or snapshot. Type help.\n")?
