@@ -63,7 +63,7 @@ pub fn path<S: std.Copy, E: std.Copy>(journal: Journal<S, E>, id: u64) -> Option
     let n = backward.len()
     while n > 0u64 {
         n -= 1u64
-        forward.push(backward[n])
+        forward.push(backward[n].clone())
     }
     .Some(forward)
 }
