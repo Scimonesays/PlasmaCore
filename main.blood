@@ -6,6 +6,13 @@ fn show_status(graph: plasmacore.events.Journal<plasmacore.factory.World, plasma
     std.sys.Stdio.write_out("NODE ${plasmacore.events.active_id(graph)} | TICK ${world.tick} | RESOURCES ${world.resources} | MACHINES ${plasmacore.factory.machine_count(world)} | ROBOTS ${plasmacore.factory.robot_count(world)}\n")?
 }
 
+fn show_world(graph: plasmacore.events.Journal<plasmacore.factory.World, plasmacore.factory.Action>, visual: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    show_status(graph)?
+    if visual {
+        std.sys.Stdio.write_out(plasmacore.visualizer.render(plasmacore.events.current(graph)))?
+    }
+}
+
 fn show_history(graph: plasmacore.events.Journal<plasmacore.factory.World, plasmacore.factory.Action>) needs { std.sys.Stdio } fails { std.sys.IoError } {
     std.sys.Stdio.write_out("NODE  PARENT  TICK  RESOURCES  EVENT\n")?
     for id in 0..plasmacore.events.count(graph) {
@@ -66,6 +73,7 @@ fn show_help() needs { std.sys.Stdio } fails { std.sys.IoError } {
     std.sys.Stdio.write_out("history  List every saved snapshot\n")?
     std.sys.Stdio.write_out("<id>     Visit a snapshot by numeric ID\n")?
     std.sys.Stdio.write_out("status   Show current world\n")?
+    std.sys.Stdio.write_out("view     Toggle the factory visualization\n")?
     std.sys.Stdio.write_out("verify   Replay the active branch and compare state\n")?
     std.sys.Stdio.write_out("help     Show these commands\n")?
     std.sys.Stdio.write_out("quit     Exit PlasmaCore\n")?
@@ -74,10 +82,11 @@ fn show_help() needs { std.sys.Stdio } fails { std.sys.IoError } {
 
 pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
     let graph = plasmacore.factory.new_journal()
+    let visual = false
     std.sys.Stdio.write_out("\nPLASMACORE / GENESIS v0.0.1\n")?
     std.sys.Stdio.write_out("Interactive timeline laboratory\n\n")?
     show_help()?
-    show_status(graph)?
+    show_world(graph, visual)?
     while true {
         std.sys.Stdio.write_out("\nplasma > ")?
         let buffer = std.bytes.Bytes.new()
@@ -89,8 +98,15 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
             if command == "quit" { return }
             if command == "help" {
                 show_help()?
+            } else if command == "view" {
+                visual = !visual
+                if visual {
+                    show_world(graph, visual)?
+                } else {
+                    std.sys.Stdio.write_out("Factory view disabled.\n")?
+                }
             } else if command == "status" {
-                show_status(graph)?
+                show_world(graph, visual)?
             } else if command == "history" {
                 show_history(graph)?
             } else if command == "entities" {
@@ -104,20 +120,20 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
                 }
             } else if parse_action(command) is .Some(action) {
                 if plasmacore.factory.dispatch(mut graph, action) {
-                    show_status(graph)?
+                    show_world(graph, visual)?
                 } else {
                     std.sys.Stdio.write_out("Action rejected: invalid or unchanged entity, or session limit reached.\n")?
                 }
             } else if command == "rewind" {
                 if plasmacore.events.rewind(mut graph) {
-                    show_status(graph)?
+                    show_world(graph, visual)?
                 } else {
                     std.sys.Stdio.write_out("Already at the original snapshot.\n")?
                 }
             } else {
                 let id = std.num.parse_u64(command) ?? std.u64.MAX
                 if plasmacore.events.checkout(mut graph, id) {
-                    show_status(graph)?
+                    show_world(graph, visual)?
                 } else {
                     std.sys.Stdio.write_out("Unknown command or snapshot. Type help.\n")?
                 }
