@@ -133,6 +133,6 @@ Track incident severity and correction, unauthorized action attempts, privacy an
 
 ### Verification gate
 
-Nine new Heart unit tests and one Factory integration test cover default denial, explicit local simulation, harm, coercion, human control, privacy, unauthorized access, each unknown finding, unsupported scopes, protected governance, and rejected dispatch preserving the journal. They are proposed tests, not observed passing results.
+Nine new Heart unit tests and one Factory integration test cover default denial, explicit local simulation, harm, coercion, human control, privacy, unauthorized access, each unknown finding, unsupported scopes, protected governance, and rejected dispatch preserving the journal. These tests were initially proposed without compiler evidence; see the consolidated verification record for observed results.
 
-The Blood compiler is absent from the authoring environment. Before merging this draft, run Blood 0.0.24 (or record the supported version), confirm the dotted filename is discovered, run `blood check`, `BLOOD_NO_VERDICT_CACHE=1 blood test`, then run the terminal/replay integration script described in [Verification](VERIFICATION.md). If the compiler rejects the filename or syntax, fix it before marking ready. Record actual results and exact revision.
+The Blood compiler was absent from the original Heart authoring environment. Before merging this draft, run Blood 0.0.24 (or record the supported version), confirm the dotted filename is discovered, run `blood check`, `BLOOD_NO_VERDICT_CACHE=1 blood test`, then run the terminal/replay integration script described in [Verification](VERIFICATION.md). If the compiler rejects the filename or syntax, fix it before marking ready. Record actual results and exact revision.

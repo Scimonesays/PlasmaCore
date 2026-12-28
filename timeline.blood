@@ -23,6 +23,7 @@ pub fn create<T: std.Copy>(initial: T, capacity: u64) -> Timeline<T> {
 }
 
 pub fn count<T: std.Copy>(graph: Timeline<T>) -> u64 { graph.nodes.len() }
+pub fn capacity<T: std.Copy>(graph: Timeline<T>) -> u64 { graph.capacity }
 pub fn active_id<T: std.Copy>(graph: Timeline<T>) -> u64 { graph.active }
 pub fn current<T: std.Copy>(graph: Timeline<T>) -> T {
     graph.nodes[graph.active].state

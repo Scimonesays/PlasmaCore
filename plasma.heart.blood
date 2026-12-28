@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 namespace plasmacore.heart
 
-/// Love is why Plasma exists. Intelligence is how it helps.
-/// The Heart is a deterministic, domain-neutral policy evaluator, not an
-/// emotion model, a proof of safety, or authorization to execute real I/O.
-/// See docs/HEART.md for the founding constitution and trust boundaries.
+// Love is why Plasma exists. Intelligence is how it helps.
+// The Heart is a deterministic, domain-neutral policy evaluator, not an
+// emotion model, a proof of safety, or authorization to execute real I/O.
+// See docs/HEART.md for the founding constitution and trust boundaries.
 
 @derive(Copy, std.Eq)
 pub enum Scope {

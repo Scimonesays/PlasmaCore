@@ -18,6 +18,7 @@ pub fn create<S: std.Copy, E: std.Copy>(initial: S, capacity: u64) -> Journal<S,
 }
 
 pub fn count<S: std.Copy, E: std.Copy>(journal: Journal<S, E>) -> u64 { plasmacore.timeline.count(journal.graph) }
+pub fn capacity<S: std.Copy, E: std.Copy>(journal: Journal<S, E>) -> u64 { plasmacore.timeline.capacity(journal.graph) }
 pub fn active_id<S: std.Copy, E: std.Copy>(journal: Journal<S, E>) -> u64 { plasmacore.timeline.active_id(journal.graph) }
 pub fn current<S: std.Copy, E: std.Copy>(journal: Journal<S, E>) -> S { plasmacore.timeline.current(journal.graph).state }
 

@@ -1,5 +1,7 @@
 # Architecture
 
+The [terminology guide](TERMINOLOGY.md) maps biological names to engineering responsibilities. Existing module boundaries and APIs retain their conventional names.
+
 ## Target runtime contract
 
 PlasmaCore aims to provide reusable state, time, events, behavior, rules and storage primitives. The central contract is **observe → simulate → decide → act → verify → remember**. These are conceptual capabilities, not a required pipeline for every operation. Domain-specific policy and behavior produce explicit commands; the authoritative runtime validates and applies them, records inputs and exposes outcomes. Runtime primitives must not depend on the demo, GUI, device hardware or a particular AI model.
@@ -39,7 +41,7 @@ The event journal stores (state, event) together. The root has no event. The ord
 - Capacity is explicit; the terminal currently uses 10,000 snapshots.
 - Copyable states are supported; IDs are local to a world branch, not globally unique between forks.
 - The entity registry is currently limited to 64 IDs and does not yet implement deletion/reuse, dynamic component storage, or scheduling.
-- Everything is in process memory; restarting discards it. No real-time physics, persistence, distributed consensus, network protocol or live hardware controller exists yet.
+- The current terminal world remains in process memory; restarting discards it. The pure checkpoint codec is not yet wired to durable storage. No real-time physics, persistence, distributed consensus, network protocol or live hardware controller exists yet.
 
 ## PlasmaUI boundary
 
@@ -76,3 +78,7 @@ Interface milestone acceptance:
 Persistence is the next foundational milestone after the first graphical viewer. A durable format should record schema version, engine/ruleset version, root state, stable node IDs, parent links, typed inputs and active ID. Validate structure and replay before accepting loaded history; reject incompatible or corrupt data, and use atomic saves. This is a design target, not implemented behavior.
 
 A future SDK should expose a small reusable transition, state and event interface after the factory is proven. Validate it with a second independent domain; no factory-specific concepts should leak into the general API. A dynamic component system, spatial solver, task scheduler and third-party plugins will require separate tests and API decisions. External agents and real-world observations must be recorded as inputs; replay must not query a nondeterministic service again.
+
+## Wider platform contract
+
+PlasmaCore must remain host-agnostic. Host-specific storage, clocks, hardware telemetry, presentation and model services are behind explicit effects/adapters. This is the intended boundary from the first hosted implementation onward, not a claim a new kernel is already being developed. See [First Breath](FIRST_BREATH.md) and the [experience vision](EXPERIENCE_VISION.md). Personal memory is a separate permission-controlled service, not the immutable factory history or disposable UI projection.

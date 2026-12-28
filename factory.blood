@@ -223,14 +223,30 @@ pub fn action_name(action: Action) -> str {
 
 /// Reconstruct from the root and recorded actions; do not trust saved intermediate states.
 pub fn verify_replay(journal: plasmacore.events.Journal<World, Action>, id: u64) -> bool {
-    let .Some(expected) = plasmacore.events.snapshot(journal, id) else { return false }
-    let .Some(actions) = plasmacore.events.path(journal, id) else { return false }
+    if id >= plasmacore.events.count(journal) { return false }
     let .Some(root) = plasmacore.events.snapshot(journal, 0u64) else { return false }
-    let state = root
-    for action in actions {
-        state = apply(state, action)
+    if root != genesis() { return false }
+    let reversed: Vec<u64> = []
+    let cursor = id
+    while cursor != 0u64 {
+        reversed.push(cursor)
+        let .Some(parent) = plasmacore.events.parent_id(journal, cursor) else { return false }
+        if parent >= cursor { return false }
+        cursor = parent
     }
-    state == expected
+    let state = root
+    let remaining = reversed.len()
+    while remaining > 0u64 {
+        remaining -= 1u64
+        let node = reversed[remaining]
+        let .Some(action) = plasmacore.events.event_at(journal, node) else { return false }
+        let .Some(expected) = plasmacore.events.snapshot(journal, node) else { return false }
+        if !plasmacore.heart.permits_simulation(assess_action(action)) { return false }
+        let next = apply(state, action)
+        if next == state || next != expected { return false }
+        state = next
+    }
+    true
 }
 
 test "replay reconstructs both recorded factory futures" {
@@ -313,4 +329,54 @@ test "Heart denial preserves world and journal" {
     assert accepted
     assert plasmacore.events.current(journal).resources == 130u64
     assert verify_replay(journal, 1u64)
+}
+
+// All-node verification for checkpoint export/import: parents precede children.
+pub fn verify_history(journal: plasmacore.events.Journal<World, Action>) -> bool {
+    let .Some(root) = plasmacore.events.snapshot(journal, 0u64) else { return false }
+    if root != genesis() || plasmacore.events.active_id(journal) >= plasmacore.events.count(journal) { return false }
+    for id in 1u64..plasmacore.events.count(journal) {
+        let .Some(parent) = plasmacore.events.parent_id(journal, id) else { return false }
+        if parent >= id { return false }
+        let .Some(before) = plasmacore.events.snapshot(journal, parent) else { return false }
+        let .Some(after) = plasmacore.events.snapshot(journal, id) else { return false }
+        let .Some(action) = plasmacore.events.event_at(journal, id) else { return false }
+        if !plasmacore.heart.permits_simulation(assess_action(action)) { return false }
+        let expected = apply(before, action)
+        if expected == before || expected != after { return false }
+    }
+    true
+}
+
+test "final state cannot conceal a corrupt intermediate node" {
+    let journal = new_journal()
+    assert plasmacore.events.append(mut journal, .Produce, genesis())
+    assert plasmacore.events.append(mut journal, .Produce, advance(advance(genesis(), true), true))
+    assert !verify_replay(journal, 2u64)
+    assert !verify_history(journal)
+}
+
+test "replay rejects a forged root and no-op transitions" {
+    let forged = plasmacore.events.create<World, Action>(advance(genesis(), false), 10u64)
+    assert !verify_replay(forged, 0u64)
+    assert !verify_history(forged)
+    let journal = new_journal()
+    assert plasmacore.events.append(mut journal, .Enable(0u64), genesis())
+    assert !verify_replay(journal, 1u64)
+    assert !verify_history(journal)
+}
+
+test "whole history validates independent branches, not just selection" {
+    let journal = new_journal()
+    assert dispatch(mut journal, .Produce)
+    assert dispatch(mut journal, .SpawnRobot)
+    assert plasmacore.events.rewind(mut journal)
+    assert dispatch(mut journal, .Fault)
+    assert verify_history(journal)
+    assert plasmacore.events.checkout(mut journal, 0u64)
+    assert verify_history(journal)
+    assert plasmacore.events.append(mut journal, .Produce, genesis())
+    assert plasmacore.events.checkout(mut journal, 2u64)
+    assert verify_replay(journal, 2u64)
+    assert !verify_history(journal)
 }

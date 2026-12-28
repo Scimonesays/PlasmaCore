@@ -56,6 +56,12 @@ python3 scripts/integration.py /tmp/plasmacore-test
 
 Screenshots from the native session are available in [live](images/plasmaui-live.png) and [disconnected](images/plasmaui-disconnected.png) views. Native window behavior was checked manually. Other platforms and network filesystems remain unverified.
 
+## Plasma identity initiative
+
+Blood 0.0.24 on Apple Silicon macOS passed `blood check` and all 28 tests in an uncached run. The integration script compared conventional commands with their aliases and confirmed identical published state. Existing branch, replay and write failure checks also passed.
+
+The native viewer was built and observed while issuing `spawn`, `disable`, `pulse`, `vitals` and `verify`. The updated labels and live state appear in the [identity screenshot](images/plasmaui-identity.png). Startup messages report the initialized timeline and factory world.
+
 ## Remaining Genesis gaps at the time of that run
 
 - Cross-platform execution (Linux, Windows, other macOS configurations) not verified.
@@ -64,6 +70,19 @@ Screenshots from the native session are available in [live](images/plasmaui-live
 - No spatial-physics verification, task scheduler, external hardware/AI, GUI sync or critical-system certification.
 - Current snapshot and tag capacities are deliberately bounded; stress and property testing should grow as these limits change.
 
-## Heart prototype (draft; not verified)
+## Consolidated foundation candidate — 2026-12-28
 
-Nine new Heart unit tests and one Factory integration test have been authored. The authoring environment did not have the Blood executable; `blood guide`, `blood guide std`, `blood guide list`, `blood check`, and `blood test` exited 127 (command not found). No Heart compile/test result is recorded. Run the existing PlasmaUI verification procedures on the exact Heart revision, confirm `plasma.heart.blood` is discovered and its tests execute, and exercise the rejection and ordinary replay paths. See [The Heart of Plasma](HEART.md). Keep the pull request draft until verified.
+Blood 0.0.24 (store vintage e480e909), x86_64 Linux, isolated Clang 19.1.7 toolchain. All checks are locally observed, not hosted CI. The source assembled from the Heart, identity and pre-Continuity branches includes the compiler-compatible Heart comment fix, replay hardening, newline framing, shared viewer session probe and pure checkpoint codec.
+
+| Check | Result |
+| --- | --- |
+| `blood check` | Passed, including dotted Heart filename |
+| `BLOOD_NO_VERDICT_CACHE=1 blood test --engine vm` | 49 executed, 49 passed |
+| `BLOOD_NO_VERDICT_CACHE=1 blood test --engine native` | 49 executed, 49 passed |
+| `blood build plasmacore.main` | Passed |
+| `blood build plasmacore.plasmaui.main` | Passed |
+| `python3 scripts/integration.py` against native terminal | Passed commands, branches, replay, revisions, split input, alias equivalence and projection write failure |
+
+Heart's ten new tests are included in both uncached runs. The checkpoint codec round-trips a forked journal and older selection, validates the known genesis fingerprint and SHA-256 fixture, and rejects changed/truncated data, invalid root/selection, unexpected fields, no-op transition and excessive nesting. The checksum is not proof of authenticity.
+
+No native graphical display was exercised on this consolidated revision; the two-reader liveness regression and cross-platform GUI session observations remain necessary. No real disk checkpoint persistence, restart recovery, injected stable flush failures, maximum-sized checkpoint measurements, permission-controlled personal memory, Presence app, model adapter, hardware awareness or external action execution is claimed. The original macOS results above apply to their historical candidates, not this revision.

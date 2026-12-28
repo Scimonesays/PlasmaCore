@@ -20,7 +20,7 @@ If Blood is installed but your shell cannot find it, check the official installa
 While the candidate PRs are open, the PlasmaUI implementation is on the feature branch.
 
 ```sh
-git clone --branch feature/plasmaui https://github.com/Scimonesays/PlasmaCore.git
+git clone --branch review/plasma-foundation https://github.com/Scimonesays/PlasmaCore.git
 cd PlasmaCore
 blood check && blood test && blood run
 ```

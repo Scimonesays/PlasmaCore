@@ -1,8 +1,6 @@
 # Vision
 
-## Highest-order principle: love
-
-**Love is why Plasma exists. Intelligence is how it helps.** [The Heart of Plasma](HEART.md) governs all technical and product objectives. No person is an obstacle to be removed or a resource to exploit. Human autonomy, dignity, privacy, and independent safeguards constrain every permitted action. The current core is an experimental simulation; the broader ecosystem is a long-term aspiration, not an implemented autonomy system.
+Blood is the language. Plasma is the foundation. Pulse gives it life. The [terminology guide](TERMINOLOGY.md) connects this identity to conventional engineering terms.
 
 ## Mission
 
@@ -27,7 +25,9 @@ These capabilities define the target runtime. They are not six finished products
 
 Deterministic simulation, digital twins, event sourcing and replay are established ideas. PlasmaCore aims to distinguish itself by making their combination reusable, domain-neutral and approachable through a single authoritative runtime and demonstrations. That differentiation needs evidence from real users and at least two independent domains.
 
-Do not build an operating system, train our own general-purpose LLM, recreate a complete game engine, build a cloud platform, or create a new robotics hardware ecosystem merely to support PlasmaCore. Integrate existing tools where they are appropriate. Do not implement real habitat life-support controls as a showcase. The current milestones are simulations and interfaces.
+Do not require a new operating system, general-purpose LLM, complete game engine, cloud platform or robotics hardware ecosystem merely to support PlasmaCore. This is a runtime non-goal, not a limit on the wider Plasma ecosystem. The wider [experience vision](EXPERIENCE_VISION.md) explicitly aims toward a bootable Plasma environment, with early platform abstraction and later evidence-driven kernel research. Integrate existing tools where they are appropriate. Do not implement real habitat life-support controls as a showcase. The current milestones are simulations and interfaces.
+
+The [Heart](HEART.md) governs every layer: Love is not a scalar objective to maximize or a reason for a model to bypass human dignity, consent, safety or independent authorization.
 
 ## Principles
 

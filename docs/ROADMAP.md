@@ -1,5 +1,7 @@
 # Roadmap
 
+The [terminology guide](TERMINOLOGY.md) distinguishes adopted names from proposed subsystem names. Naming proposals do not change milestone scope.
+
 Versions are proposed milestones, not scheduled delivery dates or promises of feature availability. Every milestone must remain small enough to validate on the actual Blood toolchain.
 
 | Target | Name | Evidence / acceptance |
@@ -13,6 +15,10 @@ Versions are proposed milestones, not scheduled delivery dates or promises of fe
 | 0.1.0 | Factory showcase | Reproducible autonomous simulated factory demo with measured objectives, failures and competing strategies. |
 
 Persistence is now prioritized immediately after the separate graphical viewer, before expanding simulated physics and autonomy. Keep the exact version order flexible; do not defer basic reliability or safety boundaries to hit a version number.
+
+## First Breath track
+
+After verified foundation consolidation, prioritize durable Continuity, permission-controlled memory, standalone Presence, replaceable model access, read-only system awareness and a complete independently authorized action. See [First Breath](FIRST_BREATH.md) for acceptance gates and the platform abstraction that enables eventual bootability. Matter and Industry remain the independent Factory track; they do not block the first human-facing demonstration.
 
 ## Milestone discipline
 
