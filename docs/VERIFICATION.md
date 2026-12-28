@@ -63,3 +63,7 @@ Screenshots from the native session are available in [live](images/plasmaui-live
 - No persistence/crash-recovery tests because durable storage is not implemented.
 - No spatial-physics verification, task scheduler, external hardware/AI, GUI sync or critical-system certification.
 - Current snapshot and tag capacities are deliberately bounded; stress and property testing should grow as these limits change.
+
+## Heart prototype (draft; not verified)
+
+Nine new Heart unit tests and one Factory integration test have been authored. The authoring environment did not have the Blood executable; `blood guide`, `blood guide std`, `blood guide list`, `blood check`, and `blood test` exited 127 (command not found). No Heart compile/test result is recorded. Run the existing PlasmaUI verification procedures on the exact Heart revision, confirm `plasma.heart.blood` is discovered and its tests execute, and exercise the rejection and ordinary replay paths. See [The Heart of Plasma](HEART.md). Keep the pull request draft until verified.
