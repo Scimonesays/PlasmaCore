@@ -1,0 +1,256 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace plasmacore.continuity_format
+
+// Portable factory checkpoint v1. No host access or private memory.
+pub const FORMAT: u64 = 1u64
+pub const RULES: u64 = 1u64
+pub const MAX_BYTES: u64 = 33554432u64
+pub const CAPACITY: u64 = 10000u64
+const MAGIC: str = "PLASMA01"
+const HEADER: u64 = 72u64
+
+@derive(std.Json)
+struct Record {
+    id: u64,
+    parent: u64,
+    tag: str,
+    argument: u64,
+    digest: str,
+}
+
+@derive(std.Json)
+struct Payload {
+    capacity: u64,
+    selected: u64,
+    nodes: Vec<Record>,
+}
+
+pub struct Checkpoint {
+    pub generation: u64,
+    pub journal: plasmacore.events.Journal<plasmacore.factory.World, plasmacore.factory.Action>,
+}
+
+fn hex(data: [u8]) -> str {
+    let result = std.bytes.Bytes.new()
+    let digits = std.bytes.of_str("0123456789abcdef")
+    for b in data {
+        result.push_byte(digits[(b >> 4u8).to_u64()])
+        result.push_byte(digits[(b & 15u8).to_u64()])
+    }
+    let .Some(s) = (try result.to_str()).ok() else { return "" }
+    s
+}
+
+// v1 state bytes: u64 LE tick, resources, count; each entity: u64 LE id,
+// one byte kind (1 machine, 2 robot), one byte enabled (0/1).
+fn state_digest(world: plasmacore.factory.World) -> str {
+    let bytes = std.bytes.Bytes.new()
+    bytes.push_u64_le(world.tick)
+    bytes.push_u64_le(world.resources)
+    bytes.push_u64_le(plasmacore.factory.entity_count(world))
+    for id in 0..plasmacore.factory.entity_count(world) {
+        bytes.push_u64_le(id)
+        bytes.push_byte(if plasmacore.factory.entity_kind(world, id) == "MACHINE" { 1u8 } else { 2u8 })
+        bytes.push_byte(if plasmacore.factory.is_enabled(world, id) { 1u8 } else { 0u8 })
+    }
+    hex(std.crypto.sha256(bytes.view_of()))
+}
+
+fn action_record(id: u64, parent: u64, action: plasmacore.factory.Action, digest: str) -> Record {
+    match action {
+        .Produce => Record { id: id, parent: parent, tag: "produce", argument: 0u64, digest: digest.clone() },
+        .Fault => Record { id: id, parent: parent, tag: "fault", argument: 0u64, digest: digest.clone() },
+        .SpawnMachine => Record { id: id, parent: parent, tag: "spawn_machine", argument: 0u64, digest: digest.clone() },
+        .SpawnRobot => Record { id: id, parent: parent, tag: "spawn_robot", argument: 0u64, digest: digest.clone() },
+        .Disable(arg) => Record { id: id, parent: parent, tag: "disable", argument: arg, digest: digest.clone() },
+        .Enable(arg) => Record { id: id, parent: parent, tag: "enable", argument: arg, digest: digest.clone() },
+    }
+}
+
+fn action_from(record: Record) -> Option<plasmacore.factory.Action> {
+    if record.tag == "disable" && record.argument < 64u64 { return .Some(.Disable(record.argument)) }
+    if record.tag == "enable" && record.argument < 64u64 { return .Some(.Enable(record.argument)) }
+    if record.argument != 0u64 { return .None }
+    if record.tag == "produce" { return .Some(.Produce) }
+    if record.tag == "fault" { return .Some(.Fault) }
+    if record.tag == "spawn_machine" { return .Some(.SpawnMachine) }
+    if record.tag == "spawn_robot" { return .Some(.SpawnRobot) }
+    .None
+}
+
+// Limit depth, string length, and counts before passing bytes to the JSON decoder.
+// This closed schema requires only printable ASCII and never needs escapes.
+fn bounded_json(data: [u8]) -> bool {
+    let depth = 0u64
+    let objects = 0u64
+    let quoted = false
+    let length = 0u64
+    let commas = 0u64
+    let token = 0u64
+    for b in data {
+        if b < 32u8 || b > 126u8 || b == 92u8 { return false }
+        if quoted {
+            if b == 34u8 { quoted = false }
+            else {
+                length += 1u64
+                if length > 64u64 { return false }
+            }
+        } else if b == 34u8 {
+            quoted = true
+            length = 0u64
+            token = 0u64
+        } else if b == 123u8 || b == 91u8 {
+            depth += 1u64
+            if depth > 3u64 { return false }
+            if b == 123u8 { objects += 1u64 }
+            if objects > CAPACITY + 1u64 { return false }
+            token = 0u64
+        } else if b == 125u8 || b == 93u8 {
+            if depth == 0u64 { return false }
+            depth -= 1u64
+            token = 0u64
+        } else if b == 44u8 || b == 58u8 {
+            if b == 44u8 { commas += 1u64 }
+            if commas > CAPACITY * 5u64 + 2u64 { return false }
+            token = 0u64
+        } else {
+            token += 1u64
+            if token > 20u64 { return false }
+        }
+    }
+    !quoted && depth == 0u64
+}
+
+fn envelope(payload: str, generation: u64) -> Option<std.bytes.Bytes> {
+    if generation == 0u64 || payload.len() > MAX_BYTES - HEADER { return .None }
+    let bytes = std.bytes.Bytes.new()
+    bytes.push_bytes(std.bytes.of_str(MAGIC))
+    bytes.push_u64_le(FORMAT)
+    bytes.push_u64_le(RULES)
+    bytes.push_u64_le(generation)
+    bytes.push_u64_le(payload.len())
+    let signed = std.bytes.Bytes.new()
+    signed.push_bytes(bytes.view_of())
+    signed.push_bytes(std.bytes.of_str(payload))
+    bytes.push_bytes(std.crypto.sha256(signed.view_of()))
+    bytes.push_bytes(std.bytes.of_str(payload))
+    .Some(bytes)
+}
+
+pub fn pack(journal: plasmacore.events.Journal<plasmacore.factory.World, plasmacore.factory.Action>, generation: u64) -> Option<std.bytes.Bytes> {
+    if plasmacore.events.capacity(journal) != CAPACITY || !plasmacore.factory.verify_history(journal) || plasmacore.events.count(journal) > CAPACITY { return .None }
+    let nodes: Vec<Record> = []
+    nodes.push(Record { id: 0u64, parent: 0u64, tag: "root", argument: 0u64, digest: state_digest(plasmacore.factory.genesis()) })
+    for id in 1u64..plasmacore.events.count(journal) {
+        let .Some(action) = plasmacore.events.event_at(journal, id) else { return .None }
+        let .Some(parent) = plasmacore.events.parent_id(journal, id) else { return .None }
+        let .Some(world) = plasmacore.events.snapshot(journal, id) else { return .None }
+        nodes.push(action_record(id, parent, action, state_digest(world)))
+    }
+    envelope(std.json.encode(Payload { capacity: CAPACITY, selected: plasmacore.events.active_id(journal), nodes: nodes }), generation)
+}
+
+pub fn unpack(data: [u8]) -> Option<Checkpoint> {
+    if data.len < HEADER || data.len > MAX_BYTES { return .None }
+    for i in 0..8u64 {
+        if data[i] != MAGIC.byte(i) { return .None }
+    }
+    if std.bytes.load_u64_le(data, 8u64) != FORMAT || std.bytes.load_u64_le(data, 16u64) != RULES { return .None }
+    let generation = std.bytes.load_u64_le(data, 24u64)
+    if generation == 0u64 || std.bytes.load_u64_le(data, 32u64) != data.len - HEADER { return .None }
+    let signed = std.bytes.Bytes.new()
+    for i in 0..40u64 { signed.push_byte(data[i]) }
+    let body = std.bytes.Bytes.new()
+    for i in HEADER..data.len { body.push_byte(data[i]) }
+    signed.push_bytes(body.view_of())
+    let digest = std.crypto.sha256(signed.view_of())
+    for i in 0..32u64 {
+        if digest[i] != data[i + 40u64] { return .None }
+    }
+    if !bounded_json(body.view_of()) { return .None }
+    let .Some(json) = (try body.to_str()).ok() else { return .None }
+    let .Some(payload) = (try std.json.decode<Payload>(json)).ok() else { return .None }
+    if std.json.encode(payload) != json || payload.capacity != CAPACITY || payload.nodes.len() == 0u64 || payload.nodes.len() > CAPACITY || payload.selected >= payload.nodes.len() { return .None }
+    let journal = plasmacore.factory.new_journal()
+    let root = payload.nodes[0u64]
+    if root.id != 0u64 || root.parent != 0u64 || root.tag != "root" || root.argument != 0u64 || root.digest != state_digest(plasmacore.factory.genesis()) { return .None }
+    for id in 1u64..payload.nodes.len() {
+        let record = payload.nodes[id]
+        if record.id != id || record.parent >= id { return .None }
+        let .Some(action) = action_from(record) else { return .None }
+        if !plasmacore.events.checkout(mut journal, record.parent) { return .None }
+        if !plasmacore.factory.dispatch(mut journal, action) { return .None }
+        if plasmacore.events.active_id(journal) != id || state_digest(plasmacore.events.current(journal)) != record.digest { return .None }
+    }
+    if !plasmacore.events.checkout(mut journal, payload.selected) { return .None }
+    .Some(Checkpoint { generation: generation, journal: journal })
+}
+
+test "checkpoint includes both branches and selected older node" {
+    let journal = plasmacore.factory.new_journal()
+    assert plasmacore.factory.dispatch(mut journal, .SpawnRobot)
+    assert plasmacore.factory.dispatch(mut journal, .Produce)
+    assert plasmacore.events.rewind(mut journal)
+    assert plasmacore.factory.dispatch(mut journal, .Disable(0u64))
+    assert plasmacore.events.checkout(mut journal, 1u64)
+    let .Some(bytes) = pack(journal, 7u64) else { assert false
+        return }
+    let .Some(restored) = unpack(bytes.view_of()) else { assert false
+        return }
+    assert restored.generation == 7u64
+    assert plasmacore.events.count(restored.journal) == 4u64
+    assert plasmacore.events.active_id(restored.journal) == 1u64
+    for id in 0..4u64 {
+        assert plasmacore.events.snapshot(restored.journal, id) == plasmacore.events.snapshot(journal, id)
+        assert plasmacore.events.parent_id(restored.journal, id) == plasmacore.events.parent_id(journal, id)
+        assert plasmacore.events.event_at(restored.journal, id) == plasmacore.events.event_at(journal, id)
+    }
+    assert plasmacore.factory.verify_history(restored.journal)
+}
+
+test "checkpoint rejects truncation and changed bytes" {
+    let journal = plasmacore.factory.new_journal()
+    let .Some(bytes) = pack(journal, 1u64) else { assert false
+        return }
+    let copy = std.bytes.Bytes.new()
+    let data = bytes.view_of()
+    for i in 0..(data.len - 1u64) { copy.push_byte(data[i]) }
+    assert unpack(copy.view_of()) is .None
+    copy.push_byte(42u8)
+    assert unpack(copy.view_of()) is .None
+}
+
+test "digest is SHA256 and bounded input rejects excessive depth" {
+    assert hex(std.crypto.sha256(std.bytes.of_str("abc"))) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    assert state_digest(plasmacore.factory.genesis()) == "e82f0a230e08bc07537774a9fcfcfc819c5a4e7936ea2941f6f1890b794f50bb"
+    assert !bounded_json(std.bytes.of_str("[[[[]]]]"))
+}
+
+test "validated checksum cannot authorize forged records or unknown fields" {
+    let nodes: Vec<Record> = []
+    nodes.push(Record { id: 0u64, parent: 0u64, tag: "root", argument: 0u64, digest: state_digest(plasmacore.factory.genesis()) })
+    nodes.push(Record { id: 1u64, parent: 0u64, tag: "enable", argument: 0u64, digest: state_digest(plasmacore.factory.genesis()) })
+    let .Some(noop) = envelope(std.json.encode(Payload { capacity: CAPACITY, selected: 1u64, nodes: nodes }), 2u64) else { assert false
+        return }
+    assert unpack(noop.view_of()) is .None
+    let .Some(unknown) = envelope("{\"capacity\":10000,\"selected\":0,\"nodes\":[],\"extra\":0}", 1u64) else { assert false
+        return }
+    assert unpack(unknown.view_of()) is .None
+}
+
+test "strict canonical schema rejects individually malformed valid-checksum payloads" {
+    let root = state_digest(plasmacore.factory.genesis())
+    let valid = "{\"capacity\":10000,\"selected\":0,\"nodes\":[{\"id\":0,\"parent\":0,\"tag\":\"root\",\"argument\":0,\"digest\":\"$root\"}]}"
+    let .Some(baseline) = envelope(valid, 3u64) else { assert false
+        return }
+    assert unpack(baseline.view_of()) is .Some
+    let .Some(extra) = envelope("{\"capacity\":10000,\"selected\":0,\"nodes\":[{\"id\":0,\"parent\":0,\"tag\":\"root\",\"argument\":0,\"digest\":\"$root\",\"extra\":0}]}", 3u64) else { assert false
+        return }
+    assert unpack(extra.view_of()) is .None
+    let .Some(selection) = envelope("{\"capacity\":10000,\"selected\":1,\"nodes\":[{\"id\":0,\"parent\":0,\"tag\":\"root\",\"argument\":0,\"digest\":\"$root\"}]}", 3u64) else { assert false
+        return }
+    assert unpack(selection.view_of()) is .None
+    let .Some(forged) = envelope("{\"capacity\":10000,\"selected\":0,\"nodes\":[{\"id\":0,\"parent\":0,\"tag\":\"root\",\"argument\":0,\"digest\":\"fake\"}]}", 3u64) else { assert false
+        return }
+    assert unpack(forged.view_of()) is .None
+}

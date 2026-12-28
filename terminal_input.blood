@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace plasmacore.terminal_input
+
+/// Bounded newline framing. Incomplete or malformed frames never execute.
+pub const MAX_LINE: u64 = 4096u64
+
+pub struct Input {
+    priv partial: std.bytes.Bytes,
+    priv discard: bool,
+    priv ready: Vec<Option<str>>,
+    priv cursor: u64,
+}
+
+pub fn new_input() -> Input {
+    Input { partial: std.bytes.Bytes.new(), discard: false, ready: [], cursor: 0u64 }
+}
+
+pub fn has_pending(input: Input) -> bool { input.cursor < input.ready.len() }
+pub fn has_partial(input: Input) -> bool { input.discard || !input.partial.is_empty() }
+
+/// Outer None means no complete frame; inner None means a rejected frame.
+pub fn next_line(mut input: Input) -> Option<Option<str>> {
+    let .Some(line) = input.ready.get_cloned(input.cursor) else { return .None }
+    input.cursor += 1u64
+    .Some(line)
+}
+
+pub fn feed(mut input: Input, chunk: [u8]) {
+    if !has_pending(input) {
+        input.ready.clear()
+        input.cursor = 0u64
+    }
+    for byte in chunk {
+        if byte == 10u8 {
+            if input.discard {
+                input.ready.push(.None)
+            } else {
+                input.ready.push((try input.partial.to_str()).ok())
+            }
+            input.partial.clear()
+            input.discard = false
+        } else if !input.discard {
+            if input.partial.len() >= MAX_LINE {
+                input.partial.clear()
+                input.discard = true
+            } else {
+                input.partial.push_byte(byte)
+            }
+        }
+    }
+}
+
+test "split commands and several lines are preserved" {
+    let input = new_input()
+    feed(mut input, std.bytes.of_str("ste"))
+    assert !has_pending(input) && has_partial(input)
+    feed(mut input, std.bytes.of_str("p\nstatus\nqu"))
+    assert next_line(mut input) == .Some(.Some("step"))
+    assert next_line(mut input) == .Some(.Some("status"))
+    assert next_line(mut input) == .None
+    assert has_partial(input)
+    feed(mut input, std.bytes.of_str("it\n"))
+    assert next_line(mut input) == .Some(.Some("quit"))
+    assert !has_partial(input)
+}
+
+test "oversize frames fail closed and resynchronize at newline" {
+    let input = new_input()
+    let payload: Vec<u8> = []
+    for _ in 0..(MAX_LINE + 1u64) { payload.push(97u8) }
+    feed(mut input, payload)
+    assert has_partial(input) && !has_pending(input)
+    feed(mut input, std.bytes.of_str("step\nstatus\n"))
+    assert next_line(mut input) == .Some(.None)
+    assert next_line(mut input) == .Some(.Some("status"))
+    assert next_line(mut input) == .None
+}
+
+test "invalid utf8 cannot execute and unread lines survive more input" {
+    let input = new_input()
+    let bad: Vec<u8> = [255u8, 10u8]
+    feed(mut input, std.bytes.of_str("step\n"))
+    feed(mut input, bad)
+    feed(mut input, std.bytes.of_str("quit\n"))
+    assert next_line(mut input) == .Some(.Some("step"))
+    assert next_line(mut input) == .Some(.None)
+    assert next_line(mut input) == .Some(.Some("quit"))
+    assert next_line(mut input) == .None
+}
