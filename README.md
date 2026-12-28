@@ -6,13 +6,19 @@ PlasmaCore is an experimental open-source project building a deterministic runti
 
 Our first technical showcase is **Plasma Factory**, a game-like simulation of an increasingly autonomous miniature factory. The next independent applications may include **Plasma Station** (orbital habitat simulation) and **Plasma Ocean** (underwater habitat simulation). All are staged experiments, not standalone runtime requirements or real-world control products.
 
+## The Heart of Plasma
+
+**Love is why Plasma exists. Intelligence is how it helps.**
+
+Love is Plasma's highest-order commitment: human dignity, understanding, compassion, playfulness, boundaries and sensitivity to suffering are not traded for task completion, performance or power. [The Heart of Plasma](docs/HEART.md) contains the founding constitution. The initial Heart evaluator in `plasma.heart.blood` is a draft, limited to deterministic local simulation policy; external effects remain denied. It has not yet been compiled or tested on Blood.
+
 ## Design direction
 
 PlasmaCore aims to let a system **observe** its state, **simulate** alternatives, **decide** under defined rules, **act** through explicit authorized interfaces, **verify** outcomes, and **remember** its history. The initial focus is reproducible state transitions and branching replay. Planning, behavior scheduling, integrations and persistent memory remain future work.
 
 We do not aim to replace operating systems, LLMs, game engines, robotics stacks or cloud platforms. PlasmaCore should interoperate with them where useful. The factory proves the core; the core must not depend on the factory.
 
-> **Status:** PlasmaUI v0.0.2 candidate. Blood 0.0.24; 27 automated tests passed on Apple Silicon macOS. This is early experimental software, not a production-ready autonomy platform or safety-critical controller.
+> **Status:** Heart draft atop the PlasmaUI v0.0.2 candidate. The prior PlasmaUI candidate was tested using Blood 0.0.24 (27 automated tests on Apple Silicon macOS); Heart changes are unverified. This is early experimental software, not a production-ready autonomy platform or safety-critical controller.
 
 ## What works today
 
@@ -79,6 +85,7 @@ The application and presentation layers remain independent of the core simulatio
 
 | Module | Responsibility |
 | --- | --- |
+| `plasma.heart.blood` | Draft ethical policy decisions and fail-closed simulation review |
 | `timeline.blood` | Generic immutable snapshot history, checkout, rewind |
 | `events.blood` | Typed event journal and branch-specific replay paths |
 | `entities.blood` | Bounded entity identities and tag membership |
@@ -92,6 +99,7 @@ The application and presentation layers remain independent of the core simulatio
 
 | Document | Purpose |
 | --- | --- |
+| [The Heart of Plasma](docs/HEART.md) | Highest-order founding constitution and policy boundaries |
 | [Vision](docs/VISION.md) | Why PlasmaCore exists; applications and product direction |
 | [Getting started](docs/GETTING_STARTED.md) | Install, run, test, and troubleshoot |
 | [Architecture](docs/ARCHITECTURE.md) | Data model, invariants, module boundaries and future UI |

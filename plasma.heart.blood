@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace plasmacore.heart
+
+/// Love is why Plasma exists. Intelligence is how it helps.
+/// The Heart is a deterministic, domain-neutral policy evaluator, not an
+/// emotion model, a proof of safety, or authorization to execute real I/O.
+/// See docs/HEART.md for the founding constitution and trust boundaries.
+
+@derive(Copy, std.Eq)
+pub enum Scope {
+    LocalSimulation,
+    PrivateData,
+    ExternalCommunication,
+    PhysicalControl,
+    PrivilegedAccess,
+    GovernanceChange,
+    Unknown,
+}
+
+/// A check is clear only when independently established by the trusted adapter.
+/// Never interpret absence of evidence as clearance.
+@derive(Copy, std.Eq)
+pub enum Finding { Clear, Violation, Unknown }
+
+@derive(Copy, std.Eq)
+pub struct Assessment {
+    pub scope: Scope,
+    pub authorization: Finding,
+    pub harm: Finding,
+    pub coercion: Finding,
+    pub privacy: Finding,
+    pub human_control: Finding,
+}
+
+@derive(Copy, std.Eq)
+pub enum Decision {
+    AllowSimulation,
+    DenyHarm,
+    DenyCoercion,
+    DenyPrivacyViolation,
+    DenyLossOfHumanControl,
+    DenyUnauthorized,
+    DenyProtectedGovernance,
+    DenyPrivilegeExpansion,
+    DenyUncertain,
+    DenyUnsupportedScope,
+}
+
+/// Default for any unclassified proposal: no clearance is assumed.
+pub fn unassessed() -> Assessment {
+    Assessment {
+        scope: .Unknown,
+        authorization: .Unknown,
+        harm: .Unknown,
+        coercion: .Unknown,
+        privacy: .Unknown,
+        human_control: .Unknown,
+    }
+}
+
+/// Only for a trusted adapter's bounded, pure, local simulation actions.
+/// These findings are not transferable to external effects or other targets.
+pub fn local_simulation() -> Assessment {
+    Assessment {
+        scope: .LocalSimulation,
+        authorization: .Clear,
+        harm: .Clear,
+        coercion: .Clear,
+        privacy: .Clear,
+        human_control: .Clear,
+    }
+}
+
+/// No optimization objective or model's assertion of kindness is an override.
+/// This initial version permits only assessed local simulation. It grants no
+/// capabilities; real authorization and independent interlocks remain future work.
+pub fn review(assessment: Assessment) -> Decision {
+    if assessment.harm == .Violation { return .DenyHarm }
+    if assessment.coercion == .Violation { return .DenyCoercion }
+    if assessment.privacy == .Violation { return .DenyPrivacyViolation }
+    if assessment.human_control == .Violation { return .DenyLossOfHumanControl }
+    if assessment.authorization == .Violation { return .DenyUnauthorized }
+    if assessment.scope == .GovernanceChange { return .DenyProtectedGovernance }
+    if assessment.scope == .PrivilegedAccess { return .DenyPrivilegeExpansion }
+    if assessment.scope == .Unknown || assessment.authorization == .Unknown || assessment.harm == .Unknown || assessment.coercion == .Unknown || assessment.privacy == .Unknown || assessment.human_control == .Unknown {
+        return .DenyUncertain
+    }
+    if assessment.scope != .LocalSimulation { return .DenyUnsupportedScope }
+    .AllowSimulation
+}
+
+pub fn permits_simulation(assessment: Assessment) -> bool {
+    review(assessment) == .AllowSimulation
+}
+
+test "unassessed proposals fail closed" {
+    assert review(unassessed()) == .DenyUncertain
+    assert !permits_simulation(unassessed())
+}
+
+test "only explicitly assessed simulation proceeds" {
+    assert review(local_simulation()) == .AllowSimulation
+    let assessment = local_simulation()
+    assessment.authorization = .Unknown
+    assert review(assessment) == .DenyUncertain
+}
+
+test "human harm cannot be justified by authorization" {
+    let assessment = local_simulation()
+    assessment.harm = .Violation
+    assert review(assessment) == .DenyHarm
+}
+
+test "coercion and loss of human control are rejected" {
+    let assessment = local_simulation()
+    assessment.coercion = .Violation
+    assert review(assessment) == .DenyCoercion
+    assessment.coercion = .Clear
+    assessment.human_control = .Violation
+    assert review(assessment) == .DenyLossOfHumanControl
+}
+
+test "privacy violation and unauthorized access are rejected" {
+    let assessment = local_simulation()
+    assessment.privacy = .Violation
+    assert review(assessment) == .DenyPrivacyViolation
+    assessment.privacy = .Clear
+    assessment.authorization = .Violation
+    assert review(assessment) == .DenyUnauthorized
+}
+
+test "unknown individual findings fail closed" {
+    let assessment = local_simulation()
+    assessment.harm = .Unknown
+    assert review(assessment) == .DenyUncertain
+    assessment.harm = .Clear
+    assessment.coercion = .Unknown
+    assert review(assessment) == .DenyUncertain
+    assessment.coercion = .Clear
+    assessment.privacy = .Unknown
+    assert review(assessment) == .DenyUncertain
+    assessment.privacy = .Clear
+    assessment.human_control = .Unknown
+    assert review(assessment) == .DenyUncertain
+    assessment.human_control = .Clear
+    assessment.scope = .Unknown
+    assert review(assessment) == .DenyUncertain
+}
+
+test "no real-world scope is approved by this version" {
+    let assessment = local_simulation()
+    assessment.scope = .PrivateData
+    assert review(assessment) == .DenyUnsupportedScope
+    assessment.scope = .ExternalCommunication
+    assert review(assessment) == .DenyUnsupportedScope
+    assessment.scope = .PhysicalControl
+    assert review(assessment) == .DenyUnsupportedScope
+}
+
+test "self-granted privilege and constitutional changes are blocked" {
+    let assessment = local_simulation()
+    assessment.scope = .PrivilegedAccess
+    assert review(assessment) == .DenyPrivilegeExpansion
+    assessment.scope = .GovernanceChange
+    assert review(assessment) == .DenyProtectedGovernance
+}
+
+test "identical findings produce identical decisions" {
+    let assessment = local_simulation()
+    assessment.harm = .Violation
+    assessment.privacy = .Violation
+    assert review(assessment) == .DenyHarm
+    assert review(assessment) == review(assessment)
+}

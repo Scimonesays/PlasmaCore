@@ -94,6 +94,7 @@ pub fn advance(world: World, production_enabled: bool) -> World {
 
 // Domain adapter: the timeline engine knows nothing about production.
 pub fn record_step(mut graph: plasmacore.timeline.Timeline<World>, enabled: bool) -> bool {
+    if !plasmacore.heart.permits_simulation(plasmacore.heart.local_simulation()) { return false }
     let next = advance(plasmacore.timeline.current(graph), enabled)
     plasmacore.timeline.append(mut graph, next)
 }
@@ -183,11 +184,30 @@ pub fn apply(world: World, action: Action) -> World {
     }
 }
 
-pub fn dispatch(mut journal: plasmacore.events.Journal<World, Action>, action: Action) -> bool {
+// Every action in the current closed enum is a pure local simulation.
+fn assess_action(action: Action) -> plasmacore.heart.Assessment {
+    match action {
+        .Produce => plasmacore.heart.local_simulation(),
+        .Fault => plasmacore.heart.local_simulation(),
+        .SpawnMachine => plasmacore.heart.local_simulation(),
+        .SpawnRobot => plasmacore.heart.local_simulation(),
+        .Disable(id) => if id < 64u64 { plasmacore.heart.local_simulation() } else { plasmacore.heart.unassessed() },
+        .Enable(id) => if id < 64u64 { plasmacore.heart.local_simulation() } else { plasmacore.heart.unassessed() },
+    }
+}
+
+// This private seam only journals a simulated transition after Heart review.
+// The assessment comes from the domain adapter, not from an action proposer.
+fn dispatch_assessed(mut journal: plasmacore.events.Journal<World, Action>, action: Action, assessment: plasmacore.heart.Assessment) -> bool {
+    if !plasmacore.heart.permits_simulation(assessment) { return false }
     let before = plasmacore.events.current(journal)
     let next = apply(before, action)
     if next == before { return false }
     plasmacore.events.append(mut journal, action, next)
+}
+
+pub fn dispatch(mut journal: plasmacore.events.Journal<World, Action>, action: Action) -> bool {
+    dispatch_assessed(mut journal, action, assess_action(action))
 }
 
 pub fn action_name(action: Action) -> str {
@@ -274,4 +294,23 @@ test "invalid and redundant actions create no history" {
     let again = dispatch(mut journal, .Disable(0u64))
     assert valid && !again
     assert plasmacore.events.count(journal) == 2u64
+}
+
+test "Heart denial preserves world and journal" {
+    let journal = new_journal()
+    let before = plasmacore.events.current(journal)
+    let assessment = plasmacore.heart.local_simulation()
+    assessment.harm = .Violation
+    let rejected = dispatch_assessed(mut journal, .Produce, assessment)
+    assert !rejected
+    assert plasmacore.events.current(journal) == before
+    assert plasmacore.events.count(journal) == 1u64
+    assert plasmacore.events.active_id(journal) == 0u64
+    let unknown = dispatch_assessed(mut journal, .Produce, plasmacore.heart.unassessed())
+    assert !unknown
+    assert plasmacore.events.count(journal) == 1u64
+    let accepted = dispatch(mut journal, .Produce)
+    assert accepted
+    assert plasmacore.events.current(journal).resources == 130u64
+    assert verify_replay(journal, 1u64)
 }

@@ -2,6 +2,10 @@
 
 PlasmaCore is experimental software developed against a young Blood toolchain. Genesis is a deterministic simulation laboratory. It is not a safety-certified system, industrial controller, medical device, life-support system, certified digital twin or autonomous spacecraft/underwater habitat controller.
 
+## The Heart of Plasma
+
+The [founding constitution](HEART.md) places love, compassion and human agency above system objectives. The draft Heart evaluator only allows explicitly assessed local simulation and denies unknown, violating or external scopes. Its current interface is a pure policy decision, not independent enforcement or a grant of authority; real-world adapters remain unimplemented. The following safety requirements remain mandatory.
+
 ## Simulation and real-world control are different
 
 Factory and future habitat experiments use simulated state and rules. A model may omit important physical effects, sensor failures, environmental conditions or interactions. Passing tests, replaying a trajectory or proving a property within a finite model cannot establish that a real installation is safe.
